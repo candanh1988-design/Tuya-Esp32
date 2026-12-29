@@ -11,16 +11,16 @@ on:
   workflow_dispatch:
     inputs:
       board_slot:
-        description: 'Chọn bo cần build (all = cả 4 bo có Secret, hoặc 1 / 2 / 3 / 4)'
+        description: 'Chọn bo cần build (mặc định: 1 = chỉ bo #1; chọn 2 / 3 / 4 / all nếu cần)'
         required: false
-        default: 'all'
+        default: '1'
         type: choice
         options:
-          - 'all'
           - '1'
           - '2'
           - '3'
           - '4'
+          - 'all'
       relay_1_gpio:
         description: 'Relay kênh 1 (mặc định: 0)'
         required: false
@@ -84,7 +84,7 @@ jobs:
         id: slot
         env:
           SLOT: ${{ matrix.slot }}
-          TARGET_SLOT: ${{ github.event.inputs.board_slot || 'all' }}
+          TARGET_SLOT: ${{ github.event.inputs.board_slot || '1' }}
           PID: ${{ secrets.TUYA_PRODUCT_ID }}
           UUID_1: ${{ secrets.TUYA_OPENSDK_UUID_1 }}
           KEY_1: ${{ secrets.TUYA_OPENSDK_AUTHKEY_1 }}

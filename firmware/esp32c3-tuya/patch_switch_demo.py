@@ -39,13 +39,40 @@ def patch_tuya_main(main_path: str) -> None:
         report_snippet = """    (void)channel;
     (void)new_state;"""
 
-    inc_matches = list(re.finditer(r'^#include\s+[<"].+[>"]\s*$', src, flags=re.MULTILINE))
-    if not inc_matches:
-        raise RuntimeError(f"Không tìm thấy dòng #include trong {main_path}")
+    # Tìm dòng #include cuối cùng ở top-level (depth == 0) và đứng TRƯỚC hàm đầu tiên / biến client
+    # Tránh lỗi chèn bridge_code vào bên trong khối #if bị tắt hoặc phía sau user_event_handler_on/user_main
+    lines = src.splitlines(keepends=True)
+    depth = 0
+    last_top_include_offset = None
+    first_code_limit = len(src)
+    offset = 0
+    for line in lines:
+        stripped = line.lstrip()
+        if re.match(r'^#\s*(if|ifdef|ifndef)\b', stripped):
+            depth += 1
+        elif re.match(r'^#\s*endif\b', stripped):
+            depth = max(0, depth - 1)
+        elif depth == 0 and re.match(r'^#\s*include\s+[<"].+[>"]', stripped):
+            last_top_include_offset = offset + len(line)
+        elif depth == 0 and (
+            re.search(r'\b(user_event_handler_on|user_upgrade_notify_on|user_main|tuya_app_main)\s*\(', line)
+            or re.match(r'^(static\s+)?tuya_iot_client_t\s+', stripped)
+        ):
+            first_code_limit = offset
+            break
+        offset += len(line)
 
-    insert_pos = inc_matches[-1].end()
+    if last_top_include_offset is not None and last_top_include_offset <= first_code_limit:
+        insert_pos = last_top_include_offset
+    else:
+        inc_matches = list(re.finditer(r'^#include\s+[<"].+[>"]\s*$', src[:first_code_limit], flags=re.MULTILINE))
+        if not inc_matches:
+            raise RuntimeError(f"Không tìm thấy dòng #include top-level trước các hàm trong {main_path}")
+        insert_pos = inc_matches[-1].end()
+
     bridge_code = f"""
 #include <stdio.h>
+#include "tuya_config.h"
 #include "esp32c3_hw.h"
 
 static tuya_iot_client_t *s_esp32c3_client = NULL;

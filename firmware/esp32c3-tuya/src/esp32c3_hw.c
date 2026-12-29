@@ -22,6 +22,7 @@
 #include "tal_log.h"
 #include "tal_system.h"
 #include "tal_thread.h"
+#include "tuya_error_code.h"
 
 #if defined(__has_include) && __has_include("esp_wifi.h")
 #include "esp_wifi.h"
@@ -322,7 +323,7 @@ void esp32c3_hw_init(esp32c3_channel_toggle_cb_t on_toggle, esp32c3_reset_cb_t o
     THREAD_CFG_T th_cfg = {
         .stackDepth = 3584,
         .priority = THREAD_PRIO_2,
-        .thrdname = "esp32c3_hw",
+        .thrdname = (char *)"esp32c3_hw",
     };
     if (tal_thread_create_and_start(&s_hw_thread, NULL, NULL, esp32c3_hw_task, NULL, &th_cfg) != OPRT_OK) {
         PR_ERR("[ESP32-C3 HW] Khong tao duoc task xu ly relay/cam ung/LED");

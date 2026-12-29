@@ -1,0 +1,1418 @@
+﻿2026-12-29T22:27:35.6032131Z Current runner version: '2.338.2'
+2026-12-29T22:27:35.6047809Z ##[group]Runner Image Provisioner
+2026-12-29T22:27:35.6048487Z Hosted Compute Agent
+2026-12-29T22:27:35.6048931Z Version: 20261207.648
+2026-12-29T22:27:35.6049432Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-29T22:27:35.6049948Z Build Date: 2026-12-07T12:11:09Z
+2026-12-29T22:27:35.6050451Z Worker ID: {5f070343-d7aa-4e6d-8cd7-989fef5c5ecd}
+2026-12-29T22:27:35.6050984Z Region: westus3
+2026-12-29T22:27:35.6051424Z Cloud: Azure
+2026-12-29T22:27:35.6051809Z ##[endgroup]
+2026-12-29T22:27:35.6052662Z ##[group]Operating System
+2026-12-29T22:27:35.6053141Z Ubuntu
+2026-12-29T22:27:35.6053498Z 26.04.1
+2026-12-29T22:27:35.6053927Z LTS
+2026-12-29T22:27:35.6054445Z ##[endgroup]
+2026-12-29T22:27:35.6054876Z ##[group]Runner Image
+2026-12-29T22:27:35.6055342Z Image: ubuntu-26.04
+2026-12-29T22:27:35.6055800Z Version: 20261214.36.1
+2026-12-29T22:27:35.6056595Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-29T22:27:35.6057600Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-29T22:27:35.6058255Z ##[endgroup]
+2026-12-29T22:27:35.6059024Z ##[group]GITHUB_TOKEN Permissions
+2026-12-29T22:27:35.6060261Z Contents: read
+2026-12-29T22:27:35.6060679Z Metadata: read
+2026-12-29T22:27:35.6061128Z ##[endgroup]
+2026-12-29T22:27:35.6062417Z Secret source: Actions
+2026-12-29T22:27:35.6063113Z Cache mode: write
+2026-12-29T22:27:35.6063587Z Prepare workflow directory
+2026-12-29T22:27:35.6266312Z Prepare all required actions
+2026-12-29T22:27:35.6297650Z Getting action download info
+2026-12-29T22:27:36.0461857Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-29T22:27:36.1286760Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-29T22:27:36.2962325Z Complete job name: Build bo (2)
+2026-12-29T22:27:36.3509671Z ##[group]Run set -euo pipefail
+2026-12-29T22:27:36.3510172Z [36;1mset -euo pipefail[0m
+2026-12-29T22:27:36.3510643Z [36;1mif [ "$TARGET_SLOT" != "all" ] && [ "$TARGET_SLOT" != "$SLOT" ]; then[0m
+2026-12-29T22:27:36.3511171Z [36;1m  echo "enabled=false" >> "$GITHUB_OUTPUT"[0m
+2026-12-29T22:27:36.3511718Z [36;1m  echo "Bỏ qua bo #${SLOT} (đang chọn build riêng bo #${TARGET_SLOT})."[0m
+2026-12-29T22:27:36.3512210Z [36;1m  exit 0[0m
+2026-12-29T22:27:36.3512513Z [36;1mfi[0m
+2026-12-29T22:27:36.3512808Z [36;1m[0m
+2026-12-29T22:27:36.3513116Z [36;1mUUID_VAR="UUID_${SLOT}"[0m
+2026-12-29T22:27:36.3513479Z [36;1mKEY_VAR="KEY_${SLOT}"[0m
+2026-12-29T22:27:36.3513851Z [36;1mSEL_UUID="${!UUID_VAR:-}"[0m
+2026-12-29T22:27:36.3514455Z [36;1mSEL_KEY="${!KEY_VAR:-}"[0m
+2026-12-29T22:27:36.3514802Z [36;1m[0m
+2026-12-29T22:27:36.3515298Z [36;1m# Cho phép tương thích ngược: bo #1 dùng fallback TUYA_OPENSDK_UUID/AUTHKEY nếu chưa đặt bản _1[0m
+2026-12-29T22:27:36.3515973Z [36;1mif [ "$SLOT" = "1" ] && [ -z "$SEL_UUID" ] && [ -z "$SEL_KEY" ]; then[0m
+2026-12-29T22:27:36.3516467Z [36;1m  SEL_UUID="${UUID_DEFAULT:-}"[0m
+2026-12-29T22:27:36.3516856Z [36;1m  SEL_KEY="${KEY_DEFAULT:-}"[0m
+2026-12-29T22:27:36.3517215Z [36;1mfi[0m
+2026-12-29T22:27:36.3517511Z [36;1m[0m
+2026-12-29T22:27:36.3517857Z [36;1mif [ -z "$SEL_UUID" ] || [ -z "$SEL_KEY" ]; then[0m
+2026-12-29T22:27:36.3518318Z [36;1m  echo "enabled=false" >> "$GITHUB_OUTPUT"[0m
+2026-12-29T22:27:36.3519023Z [36;1m  echo "### Bo #${SLOT}: Bỏ qua (chưa thêm \`TUYA_OPENSDK_UUID_${SLOT}\` / \`TUYA_OPENSDK_AUTHKEY_${SLOT}\`)" >> "$GITHUB_STEP_SUMMARY"[0m
+2026-12-29T22:27:36.3519674Z [36;1m  exit 0[0m
+2026-12-29T22:27:36.3519975Z [36;1mfi[0m
+2026-12-29T22:27:36.3520260Z [36;1m[0m
+2026-12-29T22:27:36.3520635Z [36;1m# Chỉ lưu hậu tố 4 ký tự cuối để phân biệt bo mà không lộ khóa[0m
+2026-12-29T22:27:36.3521103Z [36;1mTAIL="${SEL_UUID: -4}"[0m
+2026-12-29T22:27:36.3521510Z [36;1mecho "enabled=true" >> "$GITHUB_OUTPUT"[0m
+2026-12-29T22:27:36.3521961Z [36;1mecho "uuid_tail=${TAIL}" >> "$GITHUB_OUTPUT"[0m
+2026-12-29T22:27:36.3522636Z [36;1mecho "Bo #${SLOT} sẵn sàng biên dịch (UUID ****${TAIL})."[0m
+2026-12-29T22:27:36.3557186Z shell: /usr/bin/bash -e {0}
+2026-12-29T22:27:36.3557657Z env:
+2026-12-29T22:27:36.3557944Z   SLOT: 2
+2026-12-29T22:27:36.3558307Z   TARGET_SLOT: all
+2026-12-29T22:27:36.3558694Z   PID: ***
+2026-12-29T22:27:36.3558999Z   UUID_1: ***
+2026-12-29T22:27:36.3559329Z   KEY_1: ***
+2026-12-29T22:27:36.3559626Z   UUID_DEFAULT: 
+2026-12-29T22:27:36.3559922Z   KEY_DEFAULT: 
+2026-12-29T22:27:36.3560249Z   UUID_2: ***
+2026-12-29T22:27:36.3560573Z   KEY_2: ***
+2026-12-29T22:27:36.3560881Z   UUID_3: ***
+2026-12-29T22:27:36.3561207Z   KEY_3: ***
+2026-12-29T22:27:36.3561526Z   UUID_4: ***
+2026-12-29T22:27:36.3561851Z   KEY_4: ***
+2026-12-29T22:27:36.3562136Z ##[endgroup]
+2026-12-29T22:27:36.3662379Z Bo #2 sẵn sàng biên dịch (UUID ****cbd4).
+2026-12-29T22:27:36.3825001Z ##[group]Run actions/checkout@v4
+2026-12-29T22:27:36.3825399Z with:
+2026-12-29T22:27:36.3825758Z   repository: candanh1988-design/Tuya-Esp32
+2026-12-29T22:27:36.3828221Z   token: ***
+2026-12-29T22:27:36.3828521Z   ssh-strict: true
+2026-12-29T22:27:36.3828827Z   ssh-user: git
+2026-12-29T22:27:36.3829145Z   persist-credentials: true
+2026-12-29T22:27:36.3829483Z   clean: true
+2026-12-29T22:27:36.3829797Z   sparse-checkout-cone-mode: true
+2026-12-29T22:27:36.3830165Z   fetch-depth: 1
+2026-12-29T22:27:36.3830474Z   fetch-tags: false
+2026-12-29T22:27:36.3830792Z   show-progress: true
+2026-12-29T22:27:36.3831111Z   lfs: false
+2026-12-29T22:27:36.3831402Z   submodules: false
+2026-12-29T22:27:36.3831730Z   set-safe-directory: true
+2026-12-29T22:27:36.3832089Z   allow-unsafe-pr-checkout: false
+2026-12-29T22:27:36.3832443Z ##[endgroup]
+2026-12-29T22:27:36.4522235Z Syncing repository: candanh1988-design/Tuya-Esp32
+2026-12-29T22:27:36.4524294Z ##[group]Getting Git version info
+2026-12-29T22:27:36.4525177Z Working directory is '/home/runner/work/Tuya-Esp32/Tuya-Esp32'
+2026-12-29T22:27:36.4526272Z [command]/usr/bin/git version
+2026-12-29T22:27:36.4565884Z git version 2.56.1
+2026-12-29T22:27:36.4603276Z ##[endgroup]
+2026-12-29T22:27:36.4609738Z Temporarily overriding HOME='/home/runner/work/_temp/57c9d676-7a7c-40da-a2d6-466c9451c726' before making global git config changes
+2026-12-29T22:27:36.4685470Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-29T22:27:36.4687410Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Tuya-Esp32/Tuya-Esp32
+2026-12-29T22:27:36.4694392Z Deleting the contents of '/home/runner/work/Tuya-Esp32/Tuya-Esp32'
+2026-12-29T22:27:36.4695796Z ##[group]Initializing the repository
+2026-12-29T22:27:36.4696590Z [command]/usr/bin/git init /home/runner/work/Tuya-Esp32/Tuya-Esp32
+2026-12-29T22:27:36.4789492Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-29T22:27:36.4790240Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-29T22:27:36.4790931Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-29T22:27:36.4791442Z hint: call:
+2026-12-29T22:27:36.4791735Z hint:
+2026-12-29T22:27:36.4792114Z hint: 	git config --global init.defaultBranch <name>
+2026-12-29T22:27:36.4792529Z hint:
+2026-12-29T22:27:36.4792929Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-29T22:27:36.4793542Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-29T22:27:36.4794172Z hint:
+2026-12-29T22:27:36.4794636Z hint: 	git branch -m <name>
+2026-12-29T22:27:36.4795167Z hint:
+2026-12-29T22:27:36.4795597Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-29T22:27:36.4804882Z Initialized empty Git repository in /home/runner/work/Tuya-Esp32/Tuya-Esp32/.git/
+2026-12-29T22:27:36.4816166Z [command]/usr/bin/git remote add origin https://github.com/candanh1988-design/Tuya-Esp32
+2026-12-29T22:27:36.4864308Z ##[endgroup]
+2026-12-29T22:27:36.4865300Z ##[group]Disabling automatic garbage collection
+2026-12-29T22:27:36.4867653Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-29T22:27:36.4908053Z ##[endgroup]
+2026-12-29T22:27:36.4909227Z ##[group]Setting up auth
+2026-12-29T22:27:36.4910170Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-29T22:27:36.4939296Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-29T22:27:36.5386047Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-29T22:27:36.5415573Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-29T22:27:36.5633468Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-29T22:27:36.5661534Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-29T22:27:36.5882794Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-29T22:27:36.5916622Z ##[endgroup]
+2026-12-29T22:27:36.5917544Z ##[group]Fetching the repository
+2026-12-29T22:27:36.5923817Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +fb4b54539415769c6c12e8b9549b9cdbca61473a:refs/remotes/origin/main
+2026-12-29T22:27:37.5865096Z From https://github.com/candanh1988-design/Tuya-Esp32
+2026-12-29T22:27:37.5867139Z  * [new ref]         fb4b54539415769c6c12e8b9549b9cdbca61473a -> origin/main
+2026-12-29T22:27:37.5870826Z ##[endgroup]
+2026-12-29T22:27:37.5871930Z ##[group]Determining the checkout info
+2026-12-29T22:27:37.5873391Z ##[endgroup]
+2026-12-29T22:27:37.5877353Z [command]/usr/bin/git sparse-checkout disable
+2026-12-29T22:27:37.6010212Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-29T22:27:37.6035779Z ##[group]Checking out the ref
+2026-12-29T22:27:37.6038306Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-29T22:27:37.6217382Z Switched to a new branch 'main'
+2026-12-29T22:27:37.6221661Z branch 'main' set up to track 'origin/main'.
+2026-12-29T22:27:37.6228248Z ##[endgroup]
+2026-12-29T22:27:37.6264377Z [command]/usr/bin/git log -1 --format=%H
+2026-12-29T22:27:37.6285286Z fb4b54539415769c6c12e8b9549b9cdbca61473a
+2026-12-29T22:27:37.6437745Z ##[group]Run sudo apt-get update
+2026-12-29T22:27:37.6438645Z [36;1msudo apt-get update[0m
+2026-12-29T22:27:37.6439632Z [36;1msudo apt-get install -y --no-install-recommends \[0m
+2026-12-29T22:27:37.6440954Z [36;1m  git curl wget flex bison gperf python3 python3-pip python3-venv \[0m
+2026-12-29T22:27:37.6442352Z [36;1m  cmake ninja-build ccache libffi-dev libssl-dev dfu-util \[0m
+2026-12-29T22:27:37.6443518Z [36;1m  libusb-1.0-0 build-essential pkg-config[0m
+2026-12-29T22:27:37.6478442Z shell: /usr/bin/bash -e {0}
+2026-12-29T22:27:37.6479175Z ##[endgroup]
+2026-12-29T22:27:37.7337927Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-29T22:27:37.7614467Z Get:6 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]
+2026-12-29T22:27:37.7809407Z Hit:2 http://azure.archive.ubuntu.com/ubuntu resolute InRelease
+2026-12-29T22:27:37.7838305Z Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]
+2026-12-29T22:27:37.7922635Z Get:4 http://azure.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]
+2026-12-29T22:27:37.7983121Z Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]
+2026-12-29T22:27:37.8085648Z Get:7 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [247 kB]
+2026-12-29T22:27:37.8395681Z Get:8 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [234 kB]
+2026-12-29T22:27:37.8466487Z Get:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [1092 kB]
+2026-12-29T22:27:37.8531367Z Get:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [239 kB]
+2026-12-29T22:27:37.8557008Z Get:11 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [822 kB]
+2026-12-29T22:27:37.8603907Z Get:12 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [187 kB]
+2026-12-29T22:27:37.8610272Z Get:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64v3 Packages [793 kB]
+2026-12-29T22:27:37.8641871Z Get:14 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [167 kB]
+2026-12-29T22:27:37.8653760Z Get:15 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64v3 Packages [34.5 kB]
+2026-12-29T22:27:37.8664428Z Get:16 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse Translation-en [6780 B]
+2026-12-29T22:27:37.8670897Z Get:17 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [874 kB]
+2026-12-29T22:27:37.8705167Z Get:18 http://azure.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [192 kB]
+2026-12-29T22:27:37.9132303Z Get:19 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [632 kB]
+2026-12-29T22:27:37.9168053Z Get:20 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [129 kB]
+2026-12-29T22:27:37.9179154Z Get:21 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted amd64v3 Packages [692 kB]
+2026-12-29T22:27:37.9227497Z Get:22 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted Translation-en [148 kB]
+2026-12-29T22:27:37.9230498Z Get:23 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse amd64v3 Packages [44.6 kB]
+2026-12-29T22:27:37.9233337Z Get:24 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse Translation-en [8320 B]
+2026-12-29T22:27:41.6962204Z Fetched 6958 kB in 0s (15.5 MB/s)
+2026-12-29T22:27:42.1566941Z Reading package lists...
+2026-12-29T22:27:42.1864731Z Reading package lists...
+2026-12-29T22:27:42.3130564Z Building dependency tree...
+2026-12-29T22:27:42.3135634Z Reading state information...
+2026-12-29T22:27:42.3377328Z git is already the newest version (1:2.56.1-0ppa1~ubuntu26.04.1).
+2026-12-29T22:27:42.3377717Z git set to manually installed.
+2026-12-29T22:27:42.3377970Z flex is already the newest version (2.6.4-8.2build2).
+2026-12-29T22:27:42.3379131Z bison is already the newest version (2:3.8.2+dfsg-1ubuntu0.26.04.1).
+2026-12-29T22:27:42.3379625Z python3 is already the newest version (3.14.3-0ubuntu2).
+2026-12-29T22:27:42.3380165Z python3-pip is already the newest version (25.1.1+dfsg-1ubuntu2).
+2026-12-29T22:27:42.3380632Z python3-venv is already the newest version (3.14.3-0ubuntu2).
+2026-12-29T22:27:42.3381143Z libffi-dev is already the newest version (3.5.2-4).
+2026-12-29T22:27:42.3381557Z libffi-dev set to manually installed.
+2026-12-29T22:27:42.3382032Z libssl-dev is already the newest version (3.5.5-1ubuntu3.8).
+2026-12-29T22:27:42.3382747Z libusb-1.0-0 is already the newest version (2:1.0.29-2build1).
+2026-12-29T22:27:42.3383171Z libusb-1.0-0 set to manually installed.
+2026-12-29T22:27:42.3383543Z pkg-config is already the newest version (2.5.1-4).
+2026-12-29T22:27:42.3791967Z Solving dependencies...
+2026-12-29T22:27:42.4465752Z The following additional packages will be installed:
+2026-12-29T22:27:42.4467607Z   cmake-data libcurl3t64-gnutls libcurl4t64 libfmt10 libhiredis1.1.0
+2026-12-29T22:27:42.4475146Z   libjsoncpp26 librhash1
+2026-12-29T22:27:42.4481955Z Suggested packages:
+2026-12-29T22:27:42.4482328Z   distcc | icecc cmake-doc cmake-format elpa-cmake-mode
+2026-12-29T22:27:42.4793729Z The following NEW packages will be installed:
+2026-12-29T22:27:42.4794367Z   build-essential ccache cmake cmake-data dfu-util gperf libfmt10
+2026-12-29T22:27:42.4798329Z   libhiredis1.1.0 libjsoncpp26 librhash1 ninja-build
+2026-12-29T22:27:42.4800425Z The following packages will be upgraded:
+2026-12-29T22:27:42.4805085Z   curl libcurl3t64-gnutls libcurl4t64 wget
+2026-12-29T22:27:42.4975816Z 4 upgraded, 11 newly installed, 0 to remove and 109 not upgraded.
+2026-12-29T22:27:42.4976424Z Need to get 19.5 MB of archives.
+2026-12-29T22:27:42.4976882Z After this operation, 62.8 MB of additional disk space will be used.
+2026-12-29T22:27:42.4977301Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-29T22:27:42.5418328Z Get:2 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 wget amd64 1.25.0-2ubuntu4.5 [354 kB]
+2026-12-29T22:27:42.5627958Z Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 build-essential amd64 12.12ubuntu2.26.04.2 [5172 B]
+2026-12-29T22:27:42.5726044Z Get:4 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libfmt10 amd64 10.1.1+ds1-4build1 [76.6 kB]
+2026-12-29T22:27:42.5829107Z Get:5 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libhiredis1.1.0 amd64 1.2.0-6ubuntu4 [42.0 kB]
+2026-12-29T22:27:42.5933622Z Get:6 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 ccache amd64 4.12.3-1 [655 kB]
+2026-12-29T22:27:42.6329288Z Get:7 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 cmake-data all 4.2.3-2ubuntu2 [2581 kB]
+2026-12-29T22:27:42.7423657Z Get:8 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 curl amd64 8.18.0-1ubuntu2.9 [273 kB]
+2026-12-29T22:27:42.8024208Z Get:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libcurl4t64 amd64 8.18.0-1ubuntu2.9 [432 kB]
+2026-12-29T22:27:42.8200870Z Get:10 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libjsoncpp26 amd64 1.9.6-5 [85.0 kB]
+2026-12-29T22:27:42.8226147Z Get:11 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 librhash1 amd64 1.4.6-1.1 [133 kB]
+2026-12-29T22:27:42.8259459Z Get:12 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 cmake amd64 4.2.3-2ubuntu2 [14.1 MB]
+2026-12-29T22:27:43.2744751Z Get:13 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 gperf amd64 3.3-1 [110 kB]
+2026-12-29T22:27:43.3399941Z Get:14 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libcurl3t64-gnutls amd64 8.18.0-1ubuntu2.9 [423 kB]
+2026-12-29T22:27:43.3493300Z Get:15 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 ninja-build amd64 1.13.2-1 [173 kB]
+2026-12-29T22:27:43.3602222Z Get:16 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 dfu-util amd64 0.11-3build1 [43.2 kB]
+2026-12-29T22:27:43.8766484Z Fetched 19.5 MB in 1s (22.3 MB/s)
+2026-12-29T22:27:43.9932236Z (Reading database ... 
+2026-12-29T22:27:43.9932666Z (Reading database ... 5%
+2026-12-29T22:27:43.9933118Z (Reading database ... 10%
+2026-12-29T22:27:43.9933330Z (Reading database ... 15%
+2026-12-29T22:27:43.9933499Z (Reading database ... 20%
+2026-12-29T22:27:43.9933664Z (Reading database ... 25%
+2026-12-29T22:27:43.9933826Z (Reading database ... 30%
+2026-12-29T22:27:43.9933980Z (Reading database ... 35%
+2026-12-29T22:27:43.9934347Z (Reading database ... 40%
+2026-12-29T22:27:43.9934507Z (Reading database ... 45%
+2026-12-29T22:27:43.9934656Z (Reading database ... 50%
+2026-12-29T22:27:44.2246228Z (Reading database ... 55%
+2026-12-29T22:27:44.3893953Z (Reading database ... 60%
+2026-12-29T22:27:44.4573275Z (Reading database ... 65%
+2026-12-29T22:27:44.5160654Z (Reading database ... 70%
+2026-12-29T22:27:44.5706877Z (Reading database ... 75%
+2026-12-29T22:27:44.7844745Z (Reading database ... 80%
+2026-12-29T22:27:45.1852388Z (Reading database ... 85%
+2026-12-29T22:27:45.5875434Z (Reading database ... 90%
+2026-12-29T22:27:46.0040074Z (Reading database ... 95%
+2026-12-29T22:27:46.0040318Z (Reading database ... 100%
+2026-12-29T22:27:46.0040555Z (Reading database ... 214874 files and directories currently installed.)
+2026-12-29T22:27:46.0078073Z Preparing to unpack .../00-wget_1.25.0-2ubuntu4.5_amd64v3.deb ...
+2026-12-29T22:27:46.0110672Z Unpacking wget (1.25.0-2ubuntu4.5) over (1.25.0-2ubuntu4.4) ...
+2026-12-29T22:27:46.0596562Z Selecting previously unselected package build-essential.
+2026-12-29T22:27:46.0707589Z Preparing to unpack .../01-build-essential_12.12ubuntu2.26.04.2_amd64v3.deb ...
+2026-12-29T22:27:46.0714214Z Unpacking build-essential (12.12ubuntu2.26.04.2) ...
+2026-12-29T22:27:46.0912872Z Selecting previously unselected package libfmt10:amd64.
+2026-12-29T22:27:46.1020520Z Preparing to unpack .../02-libfmt10_10.1.1+ds1-4build1_amd64v3.deb ...
+2026-12-29T22:27:46.1034370Z Unpacking libfmt10:amd64 (10.1.1+ds1-4build1) ...
+2026-12-29T22:27:46.1239484Z Selecting previously unselected package libhiredis1.1.0:amd64.
+2026-12-29T22:27:46.1346710Z Preparing to unpack .../03-libhiredis1.1.0_1.2.0-6ubuntu4_amd64v3.deb ...
+2026-12-29T22:27:46.1352786Z Unpacking libhiredis1.1.0:amd64 (1.2.0-6ubuntu4) ...
+2026-12-29T22:27:46.1557529Z Selecting previously unselected package ccache.
+2026-12-29T22:27:46.1662109Z Preparing to unpack .../04-ccache_4.12.3-1_amd64v3.deb ...
+2026-12-29T22:27:46.1774216Z Unpacking ccache (4.12.3-1) ...
+2026-12-29T22:27:46.3784727Z Selecting previously unselected package cmake-data.
+2026-12-29T22:27:46.3893762Z Preparing to unpack .../05-cmake-data_4.2.3-2ubuntu2_all.deb ...
+2026-12-29T22:27:46.4012087Z Unpacking cmake-data (4.2.3-2ubuntu2) ...
+2026-12-29T22:27:46.8585285Z Preparing to unpack .../06-curl_8.18.0-1ubuntu2.9_amd64v3.deb ...
+2026-12-29T22:27:46.8601829Z Unpacking curl (8.18.0-1ubuntu2.9) over (8.18.0-1ubuntu2.8) ...
+2026-12-29T22:27:46.8980204Z Preparing to unpack .../07-libcurl4t64_8.18.0-1ubuntu2.9_amd64v3.deb ...
+2026-12-29T22:27:46.9001289Z Unpacking libcurl4t64:amd64 (8.18.0-1ubuntu2.9) over (8.18.0-1ubuntu2.8) ...
+2026-12-29T22:27:46.9351137Z Selecting previously unselected package libjsoncpp26:amd64.
+2026-12-29T22:27:46.9462843Z Preparing to unpack .../08-libjsoncpp26_1.9.6-5_amd64v3.deb ...
+2026-12-29T22:27:46.9469525Z Unpacking libjsoncpp26:amd64 (1.9.6-5) ...
+2026-12-29T22:27:46.9672085Z Selecting previously unselected package librhash1:amd64.
+2026-12-29T22:27:46.9781408Z Preparing to unpack .../09-librhash1_1.4.6-1.1_amd64v3.deb ...
+2026-12-29T22:27:46.9787870Z Unpacking librhash1:amd64 (1.4.6-1.1) ...
+2026-12-29T22:27:46.9983327Z Selecting previously unselected package cmake.
+2026-12-29T22:27:47.0092564Z Preparing to unpack .../10-cmake_4.2.3-2ubuntu2_amd64v3.deb ...
+2026-12-29T22:27:47.0098849Z Unpacking cmake (4.2.3-2ubuntu2) ...
+2026-12-29T22:27:47.3189728Z Selecting previously unselected package gperf.
+2026-12-29T22:27:47.3304398Z Preparing to unpack .../11-gperf_3.3-1_amd64v3.deb ...
+2026-12-29T22:27:47.3310283Z Unpacking gperf (3.3-1) ...
+2026-12-29T22:27:47.3677801Z Preparing to unpack .../12-libcurl3t64-gnutls_8.18.0-1ubuntu2.9_amd64v3.deb ...
+2026-12-29T22:27:47.3738020Z Unpacking libcurl3t64-gnutls:amd64 (8.18.0-1ubuntu2.9) over (8.18.0-1ubuntu2.8) ...
+2026-12-29T22:27:47.3978575Z Selecting previously unselected package ninja-build.
+2026-12-29T22:27:47.4089769Z Preparing to unpack .../13-ninja-build_1.13.2-1_amd64v3.deb ...
+2026-12-29T22:27:47.4095916Z Unpacking ninja-build (1.13.2-1) ...
+2026-12-29T22:27:47.4525532Z Selecting previously unselected package dfu-util.
+2026-12-29T22:27:47.4632425Z Preparing to unpack .../14-dfu-util_0.11-3build1_amd64v3.deb ...
+2026-12-29T22:27:47.4639026Z Unpacking dfu-util (0.11-3build1) ...
+2026-12-29T22:27:47.5037208Z Setting up wget (1.25.0-2ubuntu4.5) ...
+2026-12-29T22:27:47.5070508Z Setting up libcurl4t64:amd64 (8.18.0-1ubuntu2.9) ...
+2026-12-29T22:27:47.5088063Z Setting up libcurl3t64-gnutls:amd64 (8.18.0-1ubuntu2.9) ...
+2026-12-29T22:27:47.5106827Z Setting up gperf (3.3-1) ...
+2026-12-29T22:27:47.5125376Z Setting up ninja-build (1.13.2-1) ...
+2026-12-29T22:27:47.5144213Z Setting up libjsoncpp26:amd64 (1.9.6-5) ...
+2026-12-29T22:27:47.5161920Z Setting up build-essential (12.12ubuntu2.26.04.2) ...
+2026-12-29T22:27:47.5179406Z Setting up cmake-data (4.2.3-2ubuntu2) ...
+2026-12-29T22:27:47.5245941Z Setting up librhash1:amd64 (1.4.6-1.1) ...
+2026-12-29T22:27:47.5262046Z Setting up curl (8.18.0-1ubuntu2.9) ...
+2026-12-29T22:27:47.5278793Z Setting up libhiredis1.1.0:amd64 (1.2.0-6ubuntu4) ...
+2026-12-29T22:27:47.5295682Z Setting up libfmt10:amd64 (10.1.1+ds1-4build1) ...
+2026-12-29T22:27:47.5312195Z Setting up dfu-util (0.11-3build1) ...
+2026-12-29T22:27:47.5329433Z Setting up ccache (4.12.3-1) ...
+2026-12-29T22:27:47.5349028Z Updating symlinks in /usr/lib/ccache ...
+2026-12-29T22:27:47.5453991Z Setting up cmake (4.2.3-2ubuntu2) ...
+2026-12-29T22:27:47.5477669Z Processing triggers for libc-bin (2.43-2ubuntu2.8) ...
+2026-12-29T22:27:48.5797701Z Processing triggers for man-db (2.13.1-1build1) ...
+2026-12-29T22:27:48.5853584Z Not building database; man-db/auto-update is not 'true'.
+2026-12-29T22:27:48.5865701Z Processing triggers for install-info (7.2-5ubuntu2) ...
+2026-12-29T22:27:49.5440872Z 
+2026-12-29T22:27:49.5441406Z Running kernel seems to be up-to-date.
+2026-12-29T22:27:49.5441667Z 
+2026-12-29T22:27:49.5441772Z Restarting services...
+2026-12-29T22:27:49.5655738Z  systemctl restart packagekit.service php8.5-fpm.service
+2026-12-29T22:27:49.6729753Z 
+2026-12-29T22:27:49.6730547Z Service restarts being deferred:
+2026-12-29T22:27:49.6730956Z  systemctl restart hosted-compute-agent.service
+2026-12-29T22:27:49.6734495Z 
+2026-12-29T22:27:49.6734834Z No containers need to be restarted.
+2026-12-29T22:27:49.6735054Z 
+2026-12-29T22:27:49.6735190Z No user sessions are running outdated binaries.
+2026-12-29T22:27:49.6735399Z 
+2026-12-29T22:27:49.6735596Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-29T22:27:50.4128283Z ##[group]Run git clone --depth 1 https://github.com/tuya/TuyaOpen.git "$GITHUB_WORKSPACE/TuyaOpen"
+2026-12-29T22:27:50.4128720Z [36;1mgit clone --depth 1 https://github.com/tuya/TuyaOpen.git "$GITHUB_WORKSPACE/TuyaOpen"[0m
+2026-12-29T22:27:50.4160391Z shell: /usr/bin/bash -e {0}
+2026-12-29T22:27:50.4160567Z ##[endgroup]
+2026-12-29T22:27:50.4218561Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen'...
+2026-12-29T22:28:10.6650964Z Updating files:  49% (5652/11365)
+2026-12-29T22:28:10.6781171Z Updating files:  50% (5683/11365)
+2026-12-29T22:28:10.6835968Z Updating files:  51% (5797/11365)
+2026-12-29T22:28:10.6887764Z Updating files:  52% (5910/11365)
+2026-12-29T22:28:10.7101188Z Updating files:  53% (6024/11365)
+2026-12-29T22:28:10.7159832Z Updating files:  54% (6138/11365)
+2026-12-29T22:28:10.7219099Z Updating files:  55% (6251/11365)
+2026-12-29T22:28:10.7365596Z Updating files:  56% (6365/11365)
+2026-12-29T22:28:10.7495783Z Updating files:  57% (6479/11365)
+2026-12-29T22:28:10.7599032Z Updating files:  58% (6592/11365)
+2026-12-29T22:28:10.7675970Z Updating files:  59% (6706/11365)
+2026-12-29T22:28:10.8172649Z Updating files:  60% (6819/11365)
+2026-12-29T22:28:10.8260757Z Updating files:  61% (6933/11365)
+2026-12-29T22:28:11.0319161Z Updating files:  62% (7047/11365)
+2026-12-29T22:28:11.1394747Z Updating files:  63% (7160/11365)
+2026-12-29T22:28:11.1514801Z Updating files:  64% (7274/11365)
+2026-12-29T22:28:11.2430169Z Updating files:  65% (7388/11365)
+2026-12-29T22:28:11.2643604Z Updating files:  66% (7501/11365)
+2026-12-29T22:28:11.2702204Z Updating files:  67% (7615/11365)
+2026-12-29T22:28:11.2766072Z Updating files:  68% (7729/11365)
+2026-12-29T22:28:11.3061272Z Updating files:  69% (7842/11365)
+2026-12-29T22:28:11.3118481Z Updating files:  70% (7956/11365)
+2026-12-29T22:28:11.3244368Z Updating files:  71% (8070/11365)
+2026-12-29T22:28:11.3340664Z Updating files:  72% (8183/11365)
+2026-12-29T22:28:11.3428772Z Updating files:  73% (8297/11365)
+2026-12-29T22:28:11.3514956Z Updating files:  74% (8411/11365)
+2026-12-29T22:28:11.3603477Z Updating files:  75% (8524/11365)
+2026-12-29T22:28:11.3692797Z Updating files:  76% (8638/11365)
+2026-12-29T22:28:11.3760225Z Updating files:  77% (8752/11365)
+2026-12-29T22:28:11.3822183Z Updating files:  78% (8865/11365)
+2026-12-29T22:28:11.3881705Z Updating files:  79% (8979/11365)
+2026-12-29T22:28:11.3951391Z Updating files:  80% (9092/11365)
+2026-12-29T22:28:11.4010694Z Updating files:  81% (9206/11365)
+2026-12-29T22:28:11.4076673Z Updating files:  82% (9320/11365)
+2026-12-29T22:28:11.4152321Z Updating files:  83% (9433/11365)
+2026-12-29T22:28:11.4550437Z Updating files:  84% (9547/11365)
+2026-12-29T22:28:11.4612513Z Updating files:  85% (9661/11365)
+2026-12-29T22:28:11.4750819Z Updating files:  86% (9774/11365)
+2026-12-29T22:28:11.4777131Z Updating files:  87% (9888/11365)
+2026-12-29T22:28:11.4803247Z Updating files:  88% (10002/11365)
+2026-12-29T22:28:11.4830998Z Updating files:  89% (10115/11365)
+2026-12-29T22:28:11.4860615Z Updating files:  90% (10229/11365)
+2026-12-29T22:28:11.4888637Z Updating files:  91% (10343/11365)
+2026-12-29T22:28:11.5110337Z Updating files:  92% (10456/11365)
+2026-12-29T22:28:11.5788284Z Updating files:  93% (10570/11365)
+2026-12-29T22:28:11.6001683Z Updating files:  94% (10684/11365)
+2026-12-29T22:28:11.6076062Z Updating files:  95% (10797/11365)
+2026-12-29T22:28:11.6146732Z Updating files:  96% (10911/11365)
+2026-12-29T22:28:11.6202529Z Updating files:  97% (11025/11365)
+2026-12-29T22:28:11.6266264Z Updating files:  98% (11138/11365)
+2026-12-29T22:28:11.6316789Z Updating files:  99% (11252/11365)
+2026-12-29T22:28:11.6317043Z Updating files: 100% (11365/11365)
+2026-12-29T22:28:11.6317232Z Updating files: 100% (11365/11365), done.
+2026-12-29T22:28:11.6552981Z ##[group]Run set -euo pipefail
+2026-12-29T22:28:11.6553265Z [36;1mset -euo pipefail[0m
+2026-12-29T22:28:11.6553436Z [36;1mUUID_VAR="UUID_${SLOT}"[0m
+2026-12-29T22:28:11.6553612Z [36;1mKEY_VAR="KEY_${SLOT}"[0m
+2026-12-29T22:28:11.6553798Z [36;1mexport SECRET_UUID="${!UUID_VAR:-}"[0m
+2026-12-29T22:28:11.6554726Z [36;1mexport SECRET_AUTHKEY="${!KEY_VAR:-}"[0m
+2026-12-29T22:28:11.6554986Z [36;1mif [ "$SLOT" = "1" ] && [ -z "$SECRET_UUID" ] && [ -z "$SECRET_AUTHKEY" ]; then[0m
+2026-12-29T22:28:11.6555241Z [36;1m  export SECRET_UUID="${UUID_DEFAULT:-}"[0m
+2026-12-29T22:28:11.6555463Z [36;1m  export SECRET_AUTHKEY="${KEY_DEFAULT:-}"[0m
+2026-12-29T22:28:11.6555652Z [36;1mfi[0m
+2026-12-29T22:28:11.6555853Z [36;1mAPP_DIR="$GITHUB_WORKSPACE/TuyaOpen/apps/tuya_cloud/switch_demo"[0m
+2026-12-29T22:28:11.6556129Z [36;1mFW_DIR="$GITHUB_WORKSPACE/firmware/esp32c3-tuya"[0m
+2026-12-29T22:28:11.6556341Z [36;1m[0m
+2026-12-29T22:28:11.6556537Z [36;1mmkdir -p "$APP_DIR/include" "$APP_DIR/src"[0m
+2026-12-29T22:28:11.6556729Z [36;1m[0m
+2026-12-29T22:28:11.6556928Z [36;1mcp "$FW_DIR/include/esp32c3_hw.h" "$APP_DIR/include/esp32c3_hw.h"[0m
+2026-12-29T22:28:11.6557211Z [36;1mcp "$FW_DIR/include/esp32c3_hw.h" "$APP_DIR/src/esp32c3_hw.h"[0m
+2026-12-29T22:28:11.6557468Z [36;1mcp "$FW_DIR/src/esp32c3_hw.c" "$APP_DIR/src/esp32c3_hw.c"[0m
+2026-12-29T22:28:11.6557677Z [36;1m[0m
+2026-12-29T22:28:11.6557872Z [36;1mcp "$FW_DIR/include/tuya_config.h" "$APP_DIR/include/tuya_config.h"[0m
+2026-12-29T22:28:11.6558153Z [36;1mcp "$FW_DIR/include/tuya_config.h" "$APP_DIR/src/tuya_config.h"[0m
+2026-12-29T22:28:11.6558369Z [36;1m[0m
+2026-12-29T22:28:11.6558585Z [36;1mpython3 - "$APP_DIR/include/tuya_config.h" "$APP_DIR/src/tuya_config.h" <<'PY'[0m
+2026-12-29T22:28:11.6558852Z [36;1mimport os, re, sys[0m
+2026-12-29T22:28:11.6559006Z [36;1m[0m
+2026-12-29T22:28:11.6559158Z [36;1mdef num(name, default, lo=0, hi=21):[0m
+2026-12-29T22:28:11.6559384Z [36;1m    raw = re.sub(r'[^0-9]', '', os.environ.get(name, ''))[0m
+2026-12-29T22:28:11.6559615Z [36;1m    val = int(raw) if raw != '' else default[0m
+2026-12-29T22:28:11.6559817Z [36;1m    return max(lo, min(hi, val))[0m
+2026-12-29T22:28:11.6559994Z [36;1m[0m
+2026-12-29T22:28:11.6560130Z [36;1mr1 = num('IN_R1', 0)[0m
+2026-12-29T22:28:11.6560298Z [36;1mr2 = num('IN_R2', 1)[0m
+2026-12-29T22:28:11.6560515Z [36;1mr_act = 1 if os.environ.get('IN_R_ACT', '1').strip() == '1' else 0[0m
+2026-12-29T22:28:11.6560740Z [36;1mt1 = num('IN_T1', 3)[0m
+2026-12-29T22:28:11.6560901Z [36;1mt2 = num('IN_T2', 4)[0m
+2026-12-29T22:28:11.6561112Z [36;1mt_act = 1 if os.environ.get('IN_T_ACT', '1').strip() == '1' else 0[0m
+2026-12-29T22:28:11.6561332Z [36;1ml1 = num('IN_L1', 5)[0m
+2026-12-29T22:28:11.6561490Z [36;1ml2 = num('IN_L2', 6)[0m
+2026-12-29T22:28:11.6561696Z [36;1ml_act = 1 if os.environ.get('IN_L_ACT', '1').strip() == '1' else 0[0m
+2026-12-29T22:28:11.6562065Z [36;1mtx_dbm = num('IN_TX_DBM', 15, lo=2, hi=20)[0m
+2026-12-29T22:28:11.6562269Z [36;1mtx_qdbm = tx_dbm * 4[0m
+2026-12-29T22:28:11.6562463Z [36;1mstagger_ms = num('IN_STAGGER', 80, lo=20, hi=500)[0m
+2026-12-29T22:28:11.6562659Z [36;1m[0m
+2026-12-29T22:28:11.6562831Z [36;1mpid = os.environ.get('SECRET_PID', '').strip()[0m
+2026-12-29T22:28:11.6563065Z [36;1muuid = os.environ.get('SECRET_UUID', '').strip()[0m
+2026-12-29T22:28:11.6563311Z [36;1mauthkey = os.environ.get('SECRET_AUTHKEY', '').strip()[0m
+2026-12-29T22:28:11.6563525Z [36;1m[0m
+2026-12-29T22:28:11.6563700Z [36;1mdef set_define(src, name, value, is_string=True):[0m
+2026-12-29T22:28:11.6563944Z [36;1m    formatted = f'"{value}"' if is_string else str(value)[0m
+2026-12-29T22:28:11.6564291Z [36;1m    pattern = rf'(#define\s+{re.escape(name)}\s+).*'[0m
+2026-12-29T22:28:11.6564513Z [36;1m    if re.search(pattern, src):[0m
+2026-12-29T22:28:11.6564771Z [36;1m        return re.sub(pattern, lambda m: m.group(1) + formatted, src, count=1)[0m
+2026-12-29T22:28:11.6565201Z [36;1m    return src.replace('#endif', f'#define {name} {formatted}\n\n#endif', 1)[0m
+2026-12-29T22:28:11.6565447Z [36;1m[0m
+2026-12-29T22:28:11.6565594Z [36;1mfor path in sys.argv[1:]:[0m
+2026-12-29T22:28:11.6565794Z [36;1m    with open(path, 'r', encoding='utf-8') as f:[0m
+2026-12-29T22:28:11.6566005Z [36;1m        text = f.read()[0m
+2026-12-29T22:28:11.6566167Z [36;1m[0m
+2026-12-29T22:28:11.6566299Z [36;1m    if pid:[0m
+2026-12-29T22:28:11.6566493Z [36;1m        text = set_define(text, 'TUYA_PRODUCT_ID', pid, True)[0m
+2026-12-29T22:28:11.6566707Z [36;1m    if uuid:[0m
+2026-12-29T22:28:11.6566899Z [36;1m        text = set_define(text, 'TUYA_OPENSDK_UUID', uuid, True)[0m
+2026-12-29T22:28:11.6567124Z [36;1m    if authkey:[0m
+2026-12-29T22:28:11.6567331Z [36;1m        text = set_define(text, 'TUYA_OPENSDK_AUTHKEY', authkey, True)[0m
+2026-12-29T22:28:11.6567550Z [36;1m[0m
+2026-12-29T22:28:11.6567728Z [36;1m    text = set_define(text, 'PIN_RELAY_1', r1, False)[0m
+2026-12-29T22:28:11.6567971Z [36;1m    text = set_define(text, 'PIN_RELAY_2', r2, False)[0m
+2026-12-29T22:28:11.6568217Z [36;1m    text = set_define(text, 'RELAY_ACTIVE_LEVEL', r_act, False)[0m
+2026-12-29T22:28:11.6568474Z [36;1m    text = set_define(text, 'ENABLE_RELAY_2', 1, False)[0m
+2026-12-29T22:28:11.6568713Z [36;1m    text = set_define(text, 'PIN_TOUCH_1', t1, False)[0m
+2026-12-29T22:28:11.6568940Z [36;1m    text = set_define(text, 'PIN_TOUCH_2', t2, False)[0m
+2026-12-29T22:28:11.6569183Z [36;1m    text = set_define(text, 'TOUCH_ACTIVE_LEVEL', t_act, False)[0m
+2026-12-29T22:28:11.6569430Z [36;1m    text = set_define(text, 'PIN_LED_1', l1, False)[0m
+2026-12-29T22:28:11.6569659Z [36;1m    text = set_define(text, 'PIN_LED_2', l2, False)[0m
+2026-12-29T22:28:11.6569895Z [36;1m    text = set_define(text, 'LED_ACTIVE_LEVEL', l_act, False)[0m
+2026-12-29T22:28:11.6570162Z [36;1m    text = set_define(text, 'WIFI_MAX_TX_POWER_DBM', tx_dbm, False)[0m
+2026-12-29T22:28:11.6570448Z [36;1m    text = set_define(text, 'WIFI_MAX_TX_POWER_QDBM', tx_qdbm, False)[0m
+2026-12-29T22:28:11.6570722Z [36;1m    text = set_define(text, 'RELAY_STAGGER_MS', stagger_ms, False)[0m
+2026-12-29T22:28:11.6570943Z [36;1m[0m
+2026-12-29T22:28:11.6571113Z [36;1m    with open(path, 'w', encoding='utf-8') as f:[0m
+2026-12-29T22:28:11.6571325Z [36;1m        f.write(text)[0m
+2026-12-29T22:28:11.6571488Z [36;1m[0m
+2026-12-29T22:28:11.6571663Z [36;1msummary_path = os.environ.get('GITHUB_STEP_SUMMARY')[0m
+2026-12-29T22:28:11.6571894Z [36;1mslot = os.environ.get('SLOT', '1')[0m
+2026-12-29T22:28:11.6572110Z [36;1muuid_tail = os.environ.get('UUID_TAIL', '****')[0m
+2026-12-29T22:28:11.6572315Z [36;1mif summary_path:[0m
+2026-12-29T22:28:11.6572517Z [36;1m    with open(summary_path, 'a', encoding='utf-8') as sf:[0m
+2026-12-29T22:28:11.6572837Z [36;1m        sf.write(f"### Bo #{slot} — Máy Tính Mũi Né 2CH (UUID ****{uuid_tail})\n")[0m
+2026-12-29T22:28:11.6573242Z [36;1m        sf.write("| Chức năng | Kênh 1 | Kênh 2 | Mức kích |\n")[0m
+2026-12-29T22:28:11.6573505Z [36;1m        sf.write("| :--- | :--- | :--- | :--- |\n")[0m
+2026-12-29T22:28:11.6573801Z [36;1m        sf.write(f"| Relay (MMBT2222A) | GPIO{r1} | GPIO{r2} | {'HIGH' if r_act else 'LOW'} |\n")[0m
+2026-12-29T22:28:11.6574243Z [36;1m        sf.write(f"| Cảm ứng TTP223 | GPIO{t1} | GPIO{t2} | {'HIGH' if t_act else 'LOW'} |\n")[0m
+2026-12-29T22:28:11.6574608Z [36;1m        sf.write(f"| LED trạng thái | GPIO{l1} | GPIO{l2} | {'HIGH' if l_act else 'LOW'} |\n")[0m
+2026-12-29T22:28:11.6574964Z [36;1m        sf.write(f"\n- **Giới hạn Wi-Fi TX power:** `{tx_dbm} dBm` (ESP-IDF `{tx_qdbm}`)\n")[0m
+2026-12-29T22:28:11.6575290Z [36;1m        sf.write(f"- **Độ trễ lệch pha 2 relay:** `{stagger_ms} ms`\n")[0m
+2026-12-29T22:28:11.6575645Z [36;1m        sf.write("- **Chống nhiễu cảm ứng:** debounce `80 ms` + khóa đọc `120 ms` sau khi đổi LED/relay\n")[0m
+2026-12-29T22:28:11.6576040Z [36;1m        sf.write("- **Reset ghép nối:** nhấn giữ `Touch 1` hoặc `BOOT (GPIO9)` 5 giây\n")[0m
+2026-12-29T22:28:11.6576542Z [36;1m        sf.write("- **An toàn:** luôn rút module ESP32-C3 SuperMini khỏi bo 220V trước khi cắm USB nạp code!\n")[0m
+2026-12-29T22:28:11.6576848Z [36;1mPY[0m
+2026-12-29T22:28:11.6576979Z [36;1m[0m
+2026-12-29T22:28:11.6577153Z [36;1mpython3 "$FW_DIR/patch_switch_demo.py" "$APP_DIR"[0m
+2026-12-29T22:28:11.6607753Z shell: /usr/bin/bash -e {0}
+2026-12-29T22:28:11.6607919Z env:
+2026-12-29T22:28:11.6608049Z   SLOT: 2
+2026-12-29T22:28:11.6608182Z   UUID_TAIL: cbd4
+2026-12-29T22:28:11.6608323Z   IN_R1: 0
+2026-12-29T22:28:11.6608451Z   IN_R2: 1
+2026-12-29T22:28:11.6608579Z   IN_R_ACT: 1
+2026-12-29T22:28:11.6608718Z   IN_T1: 3
+2026-12-29T22:28:11.6608841Z   IN_T2: 4
+2026-12-29T22:28:11.6608970Z   IN_T_ACT: 1
+2026-12-29T22:28:11.6609099Z   IN_L1: 5
+2026-12-29T22:28:11.6609223Z   IN_L2: 6
+2026-12-29T22:28:11.6609353Z   IN_L_ACT: 1
+2026-12-29T22:28:11.6609481Z   IN_TX_DBM: 15
+2026-12-29T22:28:11.6609637Z   IN_STAGGER: 80
+2026-12-29T22:28:11.6610125Z   SECRET_PID: ***
+2026-12-29T22:28:11.6610296Z   UUID_1: ***
+2026-12-29T22:28:11.6610465Z   KEY_1: ***
+2026-12-29T22:28:11.6610605Z   UUID_DEFAULT: 
+2026-12-29T22:28:11.6610746Z   KEY_DEFAULT: 
+2026-12-29T22:28:11.6610892Z   UUID_2: ***
+2026-12-29T22:28:11.6611056Z   KEY_2: ***
+2026-12-29T22:28:11.6611200Z   UUID_3: ***
+2026-12-29T22:28:11.6611349Z   KEY_3: ***
+2026-12-29T22:28:11.6611493Z   UUID_4: ***
+2026-12-29T22:28:11.6611652Z   KEY_4: ***
+2026-12-29T22:28:11.6611790Z ##[endgroup]
+2026-12-29T22:28:11.7018030Z [patch] Đã nối driver 2 kênh ESP32-C3 SuperMini (client=client) vào /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c
+2026-12-29T22:28:11.7072188Z ##[group]Run set -euo pipefail
+2026-12-29T22:28:11.7072452Z [36;1mset -euo pipefail[0m
+2026-12-29T22:28:11.7072630Z [36;1mcd "$GITHUB_WORKSPACE/TuyaOpen"[0m
+2026-12-29T22:28:11.7072811Z [36;1mset +u[0m
+2026-12-29T22:28:11.7072982Z [36;1msource ./export.sh[0m
+2026-12-29T22:28:11.7073141Z [36;1mset -u[0m
+2026-12-29T22:28:11.7073282Z [36;1m[0m
+2026-12-29T22:28:11.7073486Z [36;1mAPP_DIR="$GITHUB_WORKSPACE/TuyaOpen/apps/tuya_cloud/switch_demo"[0m
+2026-12-29T22:28:11.7073724Z [36;1mcd "$APP_DIR"[0m
+2026-12-29T22:28:11.7073877Z [36;1m[0m
+2026-12-29T22:28:11.7074416Z [36;1mCFG_FILE="$(find "$APP_DIR" "$GITHUB_WORKSPACE/TuyaOpen/boards/ESP32" -maxdepth 3 -name 'ESP32-C3.config' 2>/dev/null | head -n 1 || true)"[0m
+2026-12-29T22:28:11.7074789Z [36;1mif [ -n "$CFG_FILE" ]; then[0m
+2026-12-29T22:28:11.7074980Z [36;1m  echo "Dùng cấu hình: $CFG_FILE"[0m
+2026-12-29T22:28:11.7075203Z [36;1m  cp "$CFG_FILE" "$APP_DIR/app_default.config"[0m
+2026-12-29T22:28:11.7075426Z [36;1melse[0m
+2026-12-29T22:28:11.7075623Z [36;1m  tos.py config choice -c ESP32-C3.config || true[0m
+2026-12-29T22:28:11.7075825Z [36;1mfi[0m
+2026-12-29T22:28:11.7075959Z [36;1m[0m
+2026-12-29T22:28:11.7076122Z [36;1mTX_DBM="$(echo "$IN_TX_DBM" | tr -cd '0-9')"[0m
+2026-12-29T22:28:11.7076455Z [36;1mTX_DBM="${TX_DBM:-15}"[0m
+2026-12-29T22:28:11.7076650Z [36;1mif [ -f "$APP_DIR/app_default.config" ]; then[0m
+2026-12-29T22:28:11.7076876Z [36;1m  echo "" >> "$APP_DIR/app_default.config"[0m
+2026-12-29T22:28:11.7077162Z [36;1m  echo "CONFIG_ESP_PHY_MAX_WIFI_TX_POWER=${TX_DBM}" >> "$APP_DIR/app_default.config"[0m
+2026-12-29T22:28:11.7077421Z [36;1mfi[0m
+2026-12-29T22:28:11.7077552Z [36;1m[0m
+2026-12-29T22:28:11.7077691Z [36;1mtos.py build[0m
+2026-12-29T22:28:11.7105419Z shell: /usr/bin/bash -e {0}
+2026-12-29T22:28:11.7105581Z env:
+2026-12-29T22:28:11.7105721Z   IN_TX_DBM: 15
+2026-12-29T22:28:11.7105871Z ##[endgroup]
+2026-12-29T22:28:11.7603214Z [TuyaOpen] First-time setup: downloading uv, Python, and dependencies (may take 3-10 minutes). Please wait...
+2026-12-29T22:28:15.4177041Z [TuyaOpen] Region: overseas (GitHub/Astral download source)
+2026-12-29T22:28:15.4228982Z [TuyaOpen] Downloading uv v0.11.18 (23 MB) from github...
+2026-12-29T22:28:15.5428227Z 
+2026-12-29T22:28:15.6926709Z #=#=#                                                                          
+2026-12-29T22:28:15.7927139Z ##O#-#                                                                         
+2026-12-29T22:28:15.8302384Z ############                                                              17.4%
+2026-12-29T22:28:15.8302749Z ######################################################################## 100.0%
+2026-12-29T22:28:15.8534502Z [TuyaOpen] Extracting uv...
+2026-12-29T22:28:16.1133007Z OPEN_SDK_ROOT = /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen
+2026-12-29T22:28:16.1181377Z Host: Linux x86_64 | uv 0.11.18 | Python 3.12.13
+2026-12-29T22:28:16.6299641Z TuyaOpen version: 94f38319-dirty
+2026-12-29T22:28:16.6317133Z [TuyaOpen] Installing Python 3.12.13 from GitHub (default)...
+2026-12-29T22:28:16.7711231Z [TuyaOpen] Installing Python 3.12.13: cpython-3.12.13-linux-x86_64-gnu
+2026-12-29T22:28:17.4401811Z [TuyaOpen] Creating .venv...
+2026-12-29T22:28:17.8302896Z [TuyaOpen] Syncing 26 Python dependencies from PyPI (default)...
+2026-12-29T22:28:17.8866836Z Downloading pycryptodome (2.2MiB)
+2026-12-29T22:28:17.8867829Z Downloading cryptography (4.5MiB)
+2026-12-29T22:28:17.8872124Z Downloading cmake (26.6MiB)
+2026-12-29T22:28:18.1283909Z  Downloaded cryptography
+2026-12-29T22:28:18.1584534Z  Downloaded pycryptodome
+2026-12-29T22:28:18.4005227Z  Downloaded cmake
+2026-12-29T22:28:18.4006969Z Prepared 23 packages in 563ms
+2026-12-29T22:28:18.8512734Z Installed 23 packages in 450ms
+2026-12-29T22:28:18.8513088Z  + certifi==2025.4.26
+2026-12-29T22:28:18.8513331Z  + cffi==2.0.0
+2026-12-29T22:28:18.8513564Z  + charset-normalizer==3.4.2
+2026-12-29T22:28:18.8513838Z  + click==8.1.8
+2026-12-29T22:28:18.8514539Z  + click-option-group==0.5.9
+2026-12-29T22:28:18.8514782Z  + cmake==4.0.2
+2026-12-29T22:28:18.8514999Z  + colorama==0.4.6
+2026-12-29T22:28:18.8515224Z  + cryptography==49.0.0
+2026-12-29T22:28:18.8515453Z  + future==1.0.0
+2026-12-29T22:28:18.8515661Z  + gitdb==4.0.12
+2026-12-29T22:28:18.8515899Z  + gitpython==3.1.50
+2026-12-29T22:28:18.8516113Z  + idna==3.15
+2026-12-29T22:28:18.8516335Z  + kconfiglib==14.1.0
+2026-12-29T22:28:18.8516559Z  + ninja==1.11.1.4
+2026-12-29T22:28:18.8516769Z  + pycparser==3.0
+2026-12-29T22:28:18.8516971Z  + pycryptodome==3.23.0
+2026-12-29T22:28:18.8517130Z  + pyserial==3.5
+2026-12-29T22:28:18.8517268Z  + pyyaml==6.0.2
+2026-12-29T22:28:18.8517410Z  + requests==2.33.0
+2026-12-29T22:28:18.8517553Z  + setuptools==82.0.1
+2026-12-29T22:28:18.8517695Z  + six==1.17.0
+2026-12-29T22:28:18.8517829Z  + smmap==5.0.2
+2026-12-29T22:28:18.8517964Z  + urllib3==2.7.0
+2026-12-29T22:28:19.2400568Z [INFO]: Running tos.py ...
+2026-12-29T22:28:19.5594437Z ****************************************
+2026-12-29T22:28:19.5594729Z 
+2026-12-29T22:28:19.5594873Z  ______                 ____
+2026-12-29T22:28:19.5595130Z /_  __/_ ____ _____ _  / __ \___  ___ ___
+2026-12-29T22:28:19.5595448Z  / / / // / // / _ `/ / /_/ / _ \/ -_) _ \
+2026-12-29T22:28:19.5595725Z /_/  \_,_/\_, /\_,_/  \____/ .__/\__/_//_/
+2026-12-29T22:28:19.5596374Z          /___/            /_/
+2026-12-29T22:28:19.5596517Z 
+2026-12-29T22:28:19.5596615Z ****************************************
+2026-12-29T22:28:19.5756034Z [TuyaOpen] Ready - tos.py available. Exit: deactivate
+2026-12-29T22:28:19.5797207Z Dùng cấu hình: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/ESP32/config/ESP32-C3.config
+2026-12-29T22:28:19.6860592Z [INFO]: Running tos.py ...
+2026-12-29T22:28:19.7696940Z [INFO]: Downloading submoudules ...
+2026-12-29T22:28:19.7708699Z [INFO]: >>> subprocess >>>
+2026-12-29T22:28:19.7709108Z git -c protocol.version=2 submodule update --init --recursive --depth 1 --jobs 4
+2026-12-29T22:28:19.7932585Z Submodule 'src/tal_kv/littlefs' (https://github.com/littlefs-project/littlefs.git) registered for path 'src/system/lib_kv/littlefs'
+2026-12-29T22:28:19.7937338Z Submodule 'src/third_party/opus/libopus' (https://github.com/xiph/opus.git) registered for path 'src/third_party/opus/libopus'
+2026-12-29T22:28:19.7941974Z Submodule 'tuyaopen-core' (https://github.com/tuya/TuyaOpen-Core.git) registered for path 'tuyaopen-core'
+2026-12-29T22:28:19.7975153Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/lib_kv/littlefs'...
+2026-12-29T22:28:20.5597118Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/third_party/opus/libopus'...
+2026-12-29T22:28:20.6976526Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core'...
+2026-12-29T22:28:21.6404997Z From https://github.com/littlefs-project/littlefs
+2026-12-29T22:28:21.6405499Z  * branch            3513ff1afc1d67adb2e6f492f0b9bc0d798fcb0d -> FETCH_HEAD
+2026-12-29T22:28:21.6518254Z Submodule path 'src/system/lib_kv/littlefs': checked out '3513ff1afc1d67adb2e6f492f0b9bc0d798fcb0d'
+2026-12-29T22:28:22.7169054Z From https://github.com/xiph/opus
+2026-12-29T22:28:22.7169377Z  * branch            e85ed7726db5d677c9c0677298ea0cb9c65bdd23 -> FETCH_HEAD
+2026-12-29T22:28:22.7746340Z Submodule path 'src/third_party/opus/libopus': checked out 'e85ed7726db5d677c9c0677298ea0cb9c65bdd23'
+2026-12-29T22:28:23.6251367Z From https://github.com/tuya/TuyaOpen-Core
+2026-12-29T22:28:23.6251875Z  * branch            3e034c28e69e89b98ea3e0a4debb783ab0af01b7 -> FETCH_HEAD
+2026-12-29T22:28:23.6911542Z Submodule path 'tuyaopen-core': checked out '3e034c28e69e89b98ea3e0a4debb783ab0af01b7'
+2026-12-29T22:28:23.6931412Z Submodule 'third_party/backoffAlgorithm' (https://github.com/FreeRTOS/backoffAlgorithm) registered for path 'tuyaopen-core/third_party/backoffAlgorithm'
+2026-12-29T22:28:23.6936776Z Submodule 'third_party/cJSON' (https://github.com/DaveGamble/cJSON) registered for path 'tuyaopen-core/third_party/cJSON'
+2026-12-29T22:28:23.6941515Z Submodule 'third_party/coreHTTP' (https://github.com/FreeRTOS/coreHTTP) registered for path 'tuyaopen-core/third_party/coreHTTP'
+2026-12-29T22:28:23.6946195Z Submodule 'third_party/coreMQTT' (https://github.com/FreeRTOS/coreMQTT) registered for path 'tuyaopen-core/third_party/coreMQTT'
+2026-12-29T22:28:23.6950772Z Submodule 'third_party/mbedtls' (https://github.com/Mbed-TLS/mbedtls) registered for path 'tuyaopen-core/third_party/mbedtls'
+2026-12-29T22:28:23.6984720Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/backoffAlgorithm'...
+2026-12-29T22:28:24.1553475Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/cJSON'...
+2026-12-29T22:28:24.3349927Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/coreHTTP'...
+2026-12-29T22:28:24.4342511Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/coreMQTT'...
+2026-12-29T22:28:24.5343827Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/mbedtls'...
+2026-12-29T22:28:25.6112211Z From https://github.com/FreeRTOS/backoffAlgorithm
+2026-12-29T22:28:25.6112748Z  * branch            8818bed40e57215fda8efa4b7fd33f7ae2c80d65 -> FETCH_HEAD
+2026-12-29T22:28:25.6179724Z Submodule path 'tuyaopen-core/third_party/backoffAlgorithm': checked out '8818bed40e57215fda8efa4b7fd33f7ae2c80d65'
+2026-12-29T22:28:25.6195473Z Submodule 'test/unit-test/Unity' (https://github.com/ThrowTheSwitch/Unity) registered for path 'tuyaopen-core/third_party/backoffAlgorithm/test/unit-test/Unity'
+2026-12-29T22:28:25.6198220Z Skipping submodule 'tuyaopen-core/third_party/backoffAlgorithm/test/unit-test/Unity'
+2026-12-29T22:28:26.4337580Z From https://github.com/DaveGamble/cJSON
+2026-12-29T22:28:26.4338065Z  * branch            acc76239bee01d8e9c858ae2cab296704e52d916 -> FETCH_HEAD
+2026-12-29T22:28:26.4481099Z Submodule path 'tuyaopen-core/third_party/cJSON': checked out 'acc76239bee01d8e9c858ae2cab296704e52d916'
+2026-12-29T22:28:27.2272499Z From https://github.com/FreeRTOS/coreHTTP
+2026-12-29T22:28:27.2272987Z  * branch            3c4a5838658cd6d0ff8fb7c3a14e30baafcbcd28 -> FETCH_HEAD
+2026-12-29T22:28:27.2406321Z Submodule path 'tuyaopen-core/third_party/coreHTTP': checked out '3c4a5838658cd6d0ff8fb7c3a14e30baafcbcd28'
+2026-12-29T22:28:27.2422749Z Submodule 'source/dependency/3rdparty/llhttp' (https://github.com/nodejs/llhttp.git) registered for path 'tuyaopen-core/third_party/coreHTTP/source/dependency/3rdparty/llhttp'
+2026-12-29T22:28:27.2427248Z Submodule 'test/unit-test/CMock' (https://github.com/ThrowTheSwitch/CMock.git) registered for path 'tuyaopen-core/third_party/coreHTTP/test/unit-test/CMock'
+2026-12-29T22:28:27.2451038Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/coreHTTP/source/dependency/3rdparty/llhttp'...
+2026-12-29T22:28:28.0603968Z Skipping submodule 'tuyaopen-core/third_party/coreHTTP/test/unit-test/CMock'
+2026-12-29T22:28:28.9761565Z From https://github.com/nodejs/llhttp
+2026-12-29T22:28:28.9762095Z  * branch            4fce8cac9433aa4728428bb3b26880d32ad05c88 -> FETCH_HEAD
+2026-12-29T22:28:28.9820112Z Submodule path 'tuyaopen-core/third_party/coreHTTP/source/dependency/3rdparty/llhttp': checked out '4fce8cac9433aa4728428bb3b26880d32ad05c88'
+2026-12-29T22:28:29.9484808Z From https://github.com/FreeRTOS/coreMQTT
+2026-12-29T22:28:29.9485229Z  * branch            2beef04725328923e05e576b884212d53ec97af7 -> FETCH_HEAD
+2026-12-29T22:28:29.9671608Z Submodule path 'tuyaopen-core/third_party/coreMQTT': checked out '2beef04725328923e05e576b884212d53ec97af7'
+2026-12-29T22:28:29.9688788Z Submodule 'test/unit-test/CMock' (https://github.com/ThrowTheSwitch/CMock) registered for path 'tuyaopen-core/third_party/coreMQTT/test/unit-test/CMock'
+2026-12-29T22:28:29.9691275Z Skipping submodule 'tuyaopen-core/third_party/coreMQTT/test/unit-test/CMock'
+2026-12-29T22:28:31.8348555Z From https://github.com/Mbed-TLS/mbedtls
+2026-12-29T22:28:31.8349061Z  * branch            d65aeb37349ad1a50e0f6c9b694d4b5290d60e49 -> FETCH_HEAD
+2026-12-29T22:28:31.9338695Z Submodule path 'tuyaopen-core/third_party/mbedtls': checked out 'd65aeb37349ad1a50e0f6c9b694d4b5290d60e49'
+2026-12-29T22:28:31.9371427Z [92m[NOTE]: Download submoudules successfully.[0m
+2026-12-29T22:28:31.9373074Z [INFO]: Initialing using.config ...
+2026-12-29T22:28:31.9375011Z [INFO]: configuration changed; regenerating using.config
+2026-12-29T22:28:31.9519933Z warning: LITTLE_END (defined at /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/./LINUX/./TKL_Kconfig:3, /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/./T3/./TKL_Kconfig:1, /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/./T5AI/./TKL_Kconfig:1, /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/./ESP32/./TKL_Kconfig:69, /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/./GD32/./TKL_Kconfig:65, /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/./SIWX917/./TKL_Kconfig:123, /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/./T9/./TKL_Kconfig:1, /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/./JIELI/Kconfig:23, /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/Kconfig:29) defined with multiple types, bool will be used
+2026-12-29T22:28:31.9574571Z [INFO]: Downloading platform [ESP32] ...
+2026-12-29T22:28:31.9592839Z [INFO]: Git clone https://github.com/tuya/TuyaOpen-esp32 /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32
+2026-12-29T22:28:32.5443158Z [INFO]: Platform [ESP32] downloaded successfully.
+2026-12-29T22:28:32.5443556Z [INFO]: Preparing platform [ESP32] ...
+2026-12-29T22:28:32.5443757Z [INFO]: >>> subprocess >>>
+2026-12-29T22:28:32.5444205Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/.venv/bin/python platform_prepare.py esp32c3
+2026-12-29T22:28:32.6791313Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf'...
+2026-12-29T22:28:38.0648386Z warning: refs/tags/v5.4 8e27ea72c6688b79348b123ff40d556cfe16c8c3 is not a commit!
+2026-12-29T22:28:38.0651480Z Note: switching to '67c1de1eebe095d554d281952fde63c16ee2dca0'.
+2026-12-29T22:28:38.0651772Z 
+2026-12-29T22:28:38.0651971Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-29T22:28:38.0652451Z changes and commit them, and you can discard any commits you make in this
+2026-12-29T22:28:38.0652930Z state without impacting any branches by switching back to a branch.
+2026-12-29T22:28:38.0653220Z 
+2026-12-29T22:28:38.0653401Z If you want to create a new branch to retain commits you create, you may
+2026-12-29T22:28:38.0653844Z do so (now or later) by using -c with the switch command. Example:
+2026-12-29T22:28:38.0654193Z 
+2026-12-29T22:28:38.0654316Z   git switch -c <new-branch-name>
+2026-12-29T22:28:38.0654494Z 
+2026-12-29T22:28:38.0654607Z Or undo this operation with:
+2026-12-29T22:28:38.0654708Z 
+2026-12-29T22:28:38.0654775Z   git switch -
+2026-12-29T22:28:38.0654861Z 
+2026-12-29T22:28:38.0654994Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-29T22:28:38.0655180Z 
+2026-12-29T22:28:39.0741671Z Submodule 'components/bootloader/subproject/components/micro-ecc/micro-ecc' (https://github.com/kmackay/micro-ecc.git) registered for path 'components/bootloader/subproject/components/micro-ecc/micro-ecc'
+2026-12-29T22:28:39.1827444Z Submodule 'components/bt/controller/lib_esp32' (https://github.com/espressif/esp32-bt-lib.git) registered for path 'components/bt/controller/lib_esp32'
+2026-12-29T22:28:39.2121652Z Submodule 'components/bt/controller/lib_esp32c2/esp32c2-bt-lib' (https://github.com/espressif/esp32c2-bt-lib.git) registered for path 'components/bt/controller/lib_esp32c2/esp32c2-bt-lib'
+2026-12-29T22:28:39.2920514Z Submodule 'components/bt/controller/lib_esp32c3_family' (https://github.com/espressif/esp32c3-bt-lib.git) registered for path 'components/bt/controller/lib_esp32c3_family'
+2026-12-29T22:28:39.2927775Z Submodule 'components/bt/controller/lib_esp32c5/esp32c5-bt-lib' (https://github.com/espressif/esp32c5-bt-lib.git) registered for path 'components/bt/controller/lib_esp32c5/esp32c5-bt-lib'
+2026-12-29T22:28:39.3113235Z Submodule 'components/bt/controller/lib_esp32c6/esp32c6-bt-lib' (https://github.com/espressif/esp32c6-bt-lib.git) registered for path 'components/bt/controller/lib_esp32c6/esp32c6-bt-lib'
+2026-12-29T22:28:39.3116525Z Submodule 'components/bt/controller/lib_esp32h2/esp32h2-bt-lib' (https://github.com/espressif/esp32h2-bt-lib.git) registered for path 'components/bt/controller/lib_esp32h2/esp32h2-bt-lib'
+2026-12-29T22:28:39.3119348Z Submodule 'components/bt/esp_ble_mesh/lib/lib' (https://github.com/espressif/esp-ble-mesh-lib.git) registered for path 'components/bt/esp_ble_mesh/lib/lib'
+2026-12-29T22:28:39.3122290Z Submodule 'components/bt/host/nimble/nimble' (https://github.com/espressif/esp-nimble.git) registered for path 'components/bt/host/nimble/nimble'
+2026-12-29T22:28:39.3124802Z Submodule 'components/cmock/CMock' (https://github.com/ThrowTheSwitch/CMock.git) registered for path 'components/cmock/CMock'
+2026-12-29T22:28:39.3127910Z Submodule 'components/esp_coex/lib' (https://github.com/espressif/esp-coex-lib.git) registered for path 'components/esp_coex/lib'
+2026-12-29T22:28:39.3130477Z Submodule 'components/esp_phy/lib' (https://github.com/espressif/esp-phy-lib.git) registered for path 'components/esp_phy/lib'
+2026-12-29T22:28:39.3133148Z Submodule 'components/esp_wifi/lib' (https://github.com/espressif/esp32-wifi-lib.git) registered for path 'components/esp_wifi/lib'
+2026-12-29T22:28:39.3136076Z Submodule 'components/heap/tlsf' (https://github.com/espressif/tlsf.git) registered for path 'components/heap/tlsf'
+2026-12-29T22:28:39.3138619Z Submodule 'components/json/cJSON' (https://github.com/DaveGamble/cJSON.git) registered for path 'components/json/cJSON'
+2026-12-29T22:28:39.3142091Z Submodule 'components/lwip/lwip' (https://github.com/espressif/esp-lwip.git) registered for path 'components/lwip/lwip'
+2026-12-29T22:28:39.3144867Z Submodule 'components/mbedtls/mbedtls' (https://github.com/espressif/mbedtls.git) registered for path 'components/mbedtls/mbedtls'
+2026-12-29T22:28:39.3147599Z Submodule 'components/mqtt/esp-mqtt' (https://github.com/espressif/esp-mqtt.git) registered for path 'components/mqtt/esp-mqtt'
+2026-12-29T22:28:39.3150374Z Submodule 'components/openthread/lib' (https://github.com/espressif/esp-thread-lib.git) registered for path 'components/openthread/lib'
+2026-12-29T22:28:39.3153380Z Submodule 'components/openthread/openthread' (https://github.com/espressif/openthread.git) registered for path 'components/openthread/openthread'
+2026-12-29T22:28:39.3156393Z Submodule 'components/protobuf-c/protobuf-c' (https://github.com/protobuf-c/protobuf-c.git) registered for path 'components/protobuf-c/protobuf-c'
+2026-12-29T22:28:39.3159271Z Submodule 'components/spiffs/spiffs' (https://github.com/pellepl/spiffs.git) registered for path 'components/spiffs/spiffs'
+2026-12-29T22:28:39.3162047Z Submodule 'components/unity/unity' (https://github.com/ThrowTheSwitch/Unity.git) registered for path 'components/unity/unity'
+2026-12-29T22:28:39.3190228Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bootloader/subproject/components/micro-ecc/micro-ecc'...
+2026-12-29T22:28:41.0820281Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt/controller/lib_esp32'...
+2026-12-29T22:28:42.3052217Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt/controller/lib_esp32c2/esp32c2-bt-lib'...
+2026-12-29T22:28:45.8605103Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt/controller/lib_esp32c3_family'...
+2026-12-29T22:28:47.7032584Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt/controller/lib_esp32c5/esp32c5-bt-lib'...
+2026-12-29T22:28:49.9159930Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt/controller/lib_esp32c6/esp32c6-bt-lib'...
+2026-12-29T22:28:52.2015993Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt/controller/lib_esp32h2/esp32h2-bt-lib'...
+2026-12-29T22:28:54.4993224Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt/esp_ble_mesh/lib/lib'...
+2026-12-29T22:28:56.5118098Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt/host/nimble/nimble'...
+2026-12-29T22:28:58.2141256Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/cmock/CMock'...
+2026-12-29T22:28:59.0804144Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_coex/lib'...
+2026-12-29T22:29:00.0258610Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_phy/lib'...
+2026-12-29T22:29:01.4201368Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_wifi/lib'...
+2026-12-29T22:29:42.7255043Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/heap/tlsf'...
+2026-12-29T22:29:43.2328555Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/json/cJSON'...
+2026-12-29T22:29:44.0293195Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/lwip/lwip'...
+2026-12-29T22:29:45.7799286Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/mbedtls/mbedtls'...
+2026-12-29T22:29:53.2978423Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/mqtt/esp-mqtt'...
+2026-12-29T22:29:54.1553199Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/openthread/lib'...
+2026-12-29T22:29:56.1788708Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/openthread/openthread'...
+2026-12-29T22:30:01.4481212Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/protobuf-c/protobuf-c'...
+2026-12-29T22:30:02.2353112Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/spiffs/spiffs'...
+2026-12-29T22:30:03.0174251Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/unity/unity'...
+2026-12-29T22:30:04.0861271Z Submodule path 'components/bootloader/subproject/components/micro-ecc/micro-ecc': checked out '24c60e243580c7868f4334a1ba3123481fe1aa48'
+2026-12-29T22:30:04.0992987Z Submodule path 'components/bt/controller/lib_esp32': checked out 'b44cf428e79262cb2b2e3a936c635b679e680401'
+2026-12-29T22:30:04.1233809Z Submodule path 'components/bt/controller/lib_esp32c2/esp32c2-bt-lib': checked out 'd246fa876402bcd9b16602dd0615c287ebc936bc'
+2026-12-29T22:30:04.1562797Z Submodule path 'components/bt/controller/lib_esp32c3_family': checked out '6470c01165cf4edeed5d826ce4082a90deb92efd'
+2026-12-29T22:30:04.1801498Z Submodule path 'components/bt/controller/lib_esp32c5/esp32c5-bt-lib': checked out 'b4f67e85c54cc8f55b5130e47805dc8c906a736c'
+2026-12-29T22:30:04.2189872Z Submodule path 'components/bt/controller/lib_esp32c6/esp32c6-bt-lib': checked out '2ac61ac611a5e8776bd679440f6921859a89dcd6'
+2026-12-29T22:30:04.2595178Z Submodule path 'components/bt/controller/lib_esp32h2/esp32h2-bt-lib': checked out 'faf7470485f08b1657f2b8ec3ae7c762cff116e6'
+2026-12-29T22:30:05.9123584Z From https://github.com/espressif/esp-ble-mesh-lib
+2026-12-29T22:30:05.9123949Z  * branch            031cc5d3b8ca6ada831ae1419219fb2895c37907 -> FETCH_HEAD
+2026-12-29T22:30:05.9578777Z Submodule path 'components/bt/esp_ble_mesh/lib/lib': checked out '031cc5d3b8ca6ada831ae1419219fb2895c37907'
+2026-12-29T22:30:07.0589943Z From https://github.com/espressif/esp-nimble
+2026-12-29T22:30:07.0590403Z  * branch              fd287cbafebebbdb136bbfd7ebba8a8ceefef55b -> FETCH_HEAD
+2026-12-29T22:30:07.1338180Z Submodule path 'components/bt/host/nimble/nimble': checked out 'fd287cbafebebbdb136bbfd7ebba8a8ceefef55b'
+2026-12-29T22:30:07.1614755Z Submodule path 'components/cmock/CMock': checked out 'eeecc49ce8af123cf8ad40efdb9673e37b56230f'
+2026-12-29T22:30:07.1634305Z Submodule 'vendor/c_exception' (https://github.com/throwtheswitch/cexception.git) registered for path 'components/cmock/CMock/vendor/c_exception'
+2026-12-29T22:30:07.1639043Z Submodule 'vendor/unity' (https://github.com/throwtheswitch/unity.git) registered for path 'components/cmock/CMock/vendor/unity'
+2026-12-29T22:30:07.1662118Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/cmock/CMock/vendor/c_exception'...
+2026-12-29T22:30:07.8021077Z Cloning into '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/cmock/CMock/vendor/unity'...
+2026-12-29T22:30:09.6847540Z From https://github.com/throwtheswitch/cexception
+2026-12-29T22:30:09.6848062Z  * branch            71b47be7c950f1bf5f7e5303779fa99a16224bb6 -> FETCH_HEAD
+2026-12-29T22:30:09.6901254Z Submodule path 'components/cmock/CMock/vendor/c_exception': checked out '71b47be7c950f1bf5f7e5303779fa99a16224bb6'
+2026-12-29T22:30:09.7080481Z Submodule path 'components/cmock/CMock/vendor/unity': checked out 'cf949f45ca6d172a177b00da21310607b97bc7a7'
+2026-12-29T22:30:09.7209647Z Submodule path 'components/esp_coex/lib': checked out 'ad30777643ca4c97fbce790f01aebd474ae4946f'
+2026-12-29T22:30:09.7764914Z Submodule path 'components/esp_phy/lib': checked out 'f5f852b53c90c2a23bfbd6b9c4897c25f0ae6155'
+2026-12-29T22:30:09.8939590Z Submodule path 'components/esp_wifi/lib': checked out 'a29b11bf0fe019ca0ade5459714b0b2426dfe020'
+2026-12-29T22:30:09.9037373Z Submodule path 'components/heap/tlsf': checked out 'ba64d198a845df70b481e2c55004521ca643dea6'
+2026-12-29T22:30:09.9235799Z Submodule path 'components/json/cJSON': checked out 'acc76239bee01d8e9c858ae2cab296704e52d916'
+2026-12-29T22:30:09.9796602Z Submodule path 'components/lwip/lwip': checked out 'a587d929899304264d81a469dc843316d0db5e64'
+2026-12-29T22:30:11.2655871Z From https://github.com/espressif/mbedtls
+2026-12-29T22:30:11.2656425Z  * branch                98fcfd6d2cea90d306e8fde8e5bffd6087c9cda8 -> FETCH_HEAD
+2026-12-29T22:30:11.3880728Z Submodule path 'components/mbedtls/mbedtls': checked out '98fcfd6d2cea90d306e8fde8e5bffd6087c9cda8'
+2026-12-29T22:30:11.4041242Z Submodule path 'components/mqtt/esp-mqtt': checked out 'cac1552e62b0474c162547b7cce345d7cd1aecfe'
+2026-12-29T22:30:11.4176682Z Submodule path 'components/openthread/lib': checked out '55f18e4cc6a249974247fd408aad79b1049d4b31'
+2026-12-29T22:30:11.7700606Z Submodule path 'components/openthread/openthread': checked out '005c5cefc22aaf0396e4327ee7f2e0ad32a7733b'
+2026-12-29T22:30:11.7847904Z Submodule path 'components/protobuf-c/protobuf-c': checked out 'abc67a11c6db271bedbb9f58be85d6f4e2ea8389'
+2026-12-29T22:30:11.7963139Z Submodule path 'components/spiffs/spiffs': checked out '0dbb3f71c5f6fae3747a9d935372773762baf852'
+2026-12-29T22:30:11.8154342Z Submodule path 'components/unity/unity': checked out 'bf560290f6020737eafaa8b5cbd2177c3956c03f'
+2026-12-29T22:30:12.3777123Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/tools/idf_tools.py:533: DeprecationWarning: Python 3.14 will, by default, filter extracted tar archives and reject files or modify their metadata. Use the filter argument to control this behavior.
+2026-12-29T22:30:12.3778262Z   archive_obj.extractall(destination)
+2026-12-29T22:30:13.5358775Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/tools/idf_tools.py:533: DeprecationWarning: Python 3.14 will, by default, filter extracted tar archives and reject files or modify their metadata. Use the filter argument to control this behavior.
+2026-12-29T22:30:13.5359602Z   archive_obj.extractall(destination)
+2026-12-29T22:30:25.9844937Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/tools/idf_tools.py:533: DeprecationWarning: Python 3.14 will, by default, filter extracted tar archives and reject files or modify their metadata. Use the filter argument to control this behavior.
+2026-12-29T22:30:25.9846315Z   archive_obj.extractall(destination)
+2026-12-29T22:30:26.2631779Z WARNING: This script was called from a virtual environment. (by tuyaopen)
+2026-12-29T22:30:29.0909423Z 
+2026-12-29T22:30:29.0910090Z [notice] A new release of pip is available: 26.3 -> 26.3.1
+2026-12-29T22:30:29.0910600Z [notice] To update, run: python -m pip install --upgrade pip
+2026-12-29T22:30:39.1005617Z 
+2026-12-29T22:30:39.1006100Z [notice] A new release of pip is available: 26.3 -> 26.3.1
+2026-12-29T22:30:39.1006642Z [notice] To update, run: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/python_env/idf5.4_py3.12_env/bin/python -m pip install --upgrade pip
+2026-12-29T22:30:39.2513983Z target: esp32c3
+2026-12-29T22:30:39.2514411Z ESP-IDF path or tools path not exists, need prepare.
+2026-12-29T22:30:39.2514636Z Need prepare.
+2026-12-29T22:30:39.2514778Z delete: .target
+2026-12-29T22:30:39.2514923Z delete: .app
+2026-12-29T22:30:39.2515065Z delete: sdkconfig
+2026-12-29T22:30:39.2515246Z delete: sdkconfig.old
+2026-12-29T22:30:39.2515409Z delete: sdkconfig.defaults
+2026-12-29T22:30:39.2515571Z delete: build
+2026-12-29T22:30:39.2515712Z Downloading ESP_IDF ...
+2026-12-29T22:30:39.2515875Z Initialing esp-idf ...
+2026-12-29T22:30:39.2516032Z country code: United States
+2026-12-29T22:30:39.2516701Z do subprocess: git clone --recursive https://github.com/espressif/esp-idf -b v5.4 --depth=1 /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf
+2026-12-29T22:30:39.2517285Z do subprocess: cd /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf && git submodule update --init --recursive
+2026-12-29T22:30:39.2517633Z Download ESP_IDF success.
+2026-12-29T22:30:39.2517943Z do subprocess: cd /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf && ./install.sh esp32c3 > /dev/null
+2026-12-29T22:30:39.2518278Z Install target [esp32c3] success.
+2026-12-29T22:30:39.2659362Z [INFO]: Platform [ESP32] prepared successfully.
+2026-12-29T22:30:39.2659731Z [INFO]: Build setup ...
+2026-12-29T22:30:39.2659984Z [INFO]: >>> subprocess >>>
+2026-12-29T22:30:39.2660425Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/.venv/bin/python build_setup.py switch_demo ESP32 base esp32c3
+2026-12-29T22:30:39.3276062Z Checking "python3" ...
+2026-12-29T22:30:39.3496477Z Python 3.12.13
+2026-12-29T22:30:39.3497914Z "python3" has been detected
+2026-12-29T22:30:39.4466817Z Activating ESP-IDF 5.4
+2026-12-29T22:30:39.4623835Z * Checking python version ... 3.12.13
+2026-12-29T22:30:39.6292995Z * Checking python dependencies ... OK
+2026-12-29T22:30:39.6829318Z * Deactivating the current ESP-IDF environment (if any) ... OK
+2026-12-29T22:30:40.3700753Z * Establishing a new ESP-IDF environment ... OK
+2026-12-29T22:30:40.3764997Z * Identifying shell ... sh
+2026-12-29T22:30:40.4315463Z * Detecting outdated tools in system ... OK - no outdated tools found
+2026-12-29T22:30:40.4533355Z 
+2026-12-29T22:30:40.4533837Z Done! You can now compile ESP-IDF projects.
+2026-12-29T22:30:40.4534332Z Go to the project directory and run:
+2026-12-29T22:30:40.4534484Z 
+2026-12-29T22:30:40.4534547Z   idf.py build
+2026-12-29T22:30:41.0928685Z Adding "set-target"'s dependency "fullclean" to list of commands with default set of options.
+2026-12-29T22:30:41.0929207Z Executing action: fullclean
+2026-12-29T22:30:41.0929785Z Build directory '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/build' not found. Nothing to clean.
+2026-12-29T22:30:41.0930354Z Executing action: set-target
+2026-12-29T22:30:41.0930664Z Set Target to: esp32c3, new sdkconfig will be created.
+2026-12-29T22:30:41.0931200Z Running cmake in directory /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/build
+2026-12-29T22:30:41.0932927Z Executing "cmake -G Ninja -DPYTHON_DEPS_CHECKED=1 -DPYTHON=/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/python_env/idf5.4_py3.12_env/bin/python -DESP_PLATFORM=1 -DIDF_TARGET=esp32c3 -DCCACHE_ENABLE=0 /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk"...
+2026-12-29T22:30:41.0933659Z -- Found Git: /usr/bin/git (found version "2.56.1")
+2026-12-29T22:30:42.4341407Z -- The C compiler identification is GNU 14.2.0
+2026-12-29T22:30:42.4796640Z -- The CXX compiler identification is GNU 14.2.0
+2026-12-29T22:30:42.4883212Z -- The ASM compiler identification is GNU
+2026-12-29T22:30:42.4899739Z -- Found assembler: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/tools/riscv32-esp-elf/esp-14.2.0_20241119/riscv32-esp-elf/bin/riscv32-esp-elf-gcc
+2026-12-29T22:30:42.4929412Z -- Detecting C compiler ABI info
+2026-12-29T22:30:42.5292078Z -- Detecting C compiler ABI info - done
+2026-12-29T22:30:42.5374970Z -- Check for working C compiler: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/tools/riscv32-esp-elf/esp-14.2.0_20241119/riscv32-esp-elf/bin/riscv32-esp-elf-gcc - skipped
+2026-12-29T22:30:42.5376895Z -- Detecting C compile features
+2026-12-29T22:30:42.5380319Z -- Detecting C compile features - done
+2026-12-29T22:30:42.5408930Z -- Detecting CXX compiler ABI info
+2026-12-29T22:30:42.5763290Z -- Detecting CXX compiler ABI info - done
+2026-12-29T22:30:42.5854390Z -- Check for working CXX compiler: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/tools/riscv32-esp-elf/esp-14.2.0_20241119/riscv32-esp-elf/bin/riscv32-esp-elf-g++ - skipped
+2026-12-29T22:30:42.5856293Z -- Detecting CXX compile features
+2026-12-29T22:30:42.5862017Z -- Detecting CXX compile features - done
+2026-12-29T22:30:42.5964197Z -- Building ESP-IDF components for target esp32c3
+2026-12-29T22:30:42.8966101Z NOTICE: Dependencies lock doesn't exist, solving dependencies.
+2026-12-29T22:30:42.9191704Z NOTICE: Skipping optional dependency: espressif/esp_wifi_remote
+2026-12-29T22:30:42.9192793Z NOTICE: Skipping optional dependency: espressif/esp_hosted
+2026-12-29T22:30:42.9198262Z NOTICE: Skipping optional dependency: espressif/esp_lcd_st7701
+2026-12-29T22:30:42.9200672Z NOTICE: Skipping optional dependency: espressif/esp_video
+2026-12-29T22:30:42.9202912Z NOTICE: Skipping optional dependency: espressif/esp32-camera
+2026-12-29T22:30:43.4866266Z ......................NOTICE: Updating lock file at /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/dependencies.lock
+2026-12-29T22:30:43.4866954Z NOTICE: Processing 14 dependencies:
+2026-12-29T22:30:43.4867395Z NOTICE: [1/14] espressif/cjson (1.7.19~2)
+2026-12-29T22:30:43.5581185Z NOTICE: [2/14] espressif/cmake_utilities (0.5.3)
+2026-12-29T22:30:43.5794344Z NOTICE: [3/14] espressif/dl_fft (0.8.1)
+2026-12-29T22:30:43.5999472Z NOTICE: [4/14] espressif/esp-dsp (1.8.0)
+2026-12-29T22:30:43.7496959Z NOTICE: [5/14] espressif/esp-sr (2.4.6)
+2026-12-29T22:30:45.4070967Z NOTICE: [6/14] espressif/esp_codec_dev (1.3.6)
+2026-12-29T22:30:45.4439048Z NOTICE: [7/14] espressif/esp_io_expander (1.2.1)
+2026-12-29T22:30:45.4592316Z NOTICE: [8/14] espressif/esp_io_expander_tca9554 (2.0.0)
+2026-12-29T22:30:45.4750451Z NOTICE: [9/14] espressif/esp_lcd_panel_io_additions (1.0.1)
+2026-12-29T22:30:45.4905720Z NOTICE: [10/14] espressif/esp_lcd_touch (1.2.1)
+2026-12-29T22:30:45.5044167Z NOTICE: [11/14] espressif/esp_lcd_touch_ft5x06 (1.0.7)
+2026-12-29T22:30:45.5189464Z NOTICE: [12/14] espressif/esp_lcd_touch_gt911 (1.2.0)
+2026-12-29T22:30:45.5353054Z NOTICE: [13/14] waveshare/esp_lcd_sh8601 (1.0.2)
+2026-12-29T22:30:45.5503693Z NOTICE: [14/14] idf (5.4.0)
+2026-12-29T22:30:45.7709680Z -- bluetooth disabled by sdkconfig, skip tkl_bt.c
+2026-12-29T22:30:45.7717550Z -- CONFIG_ESP32P4_SELECTS_REV_LESS_V3 is 
+2026-12-29T22:30:45.7717873Z -- IDF_VERSION_MAJOR is 5
+2026-12-29T22:30:45.7718145Z -- IDF_VERSION_MINOR is 4
+2026-12-29T22:30:45.7718392Z -- IDF_VERSION_PATCH is 0
+2026-12-29T22:30:45.7718663Z -- TARGET_LIB_PATH is set to: esp32c3
+2026-12-29T22:30:46.0334480Z NOTICE: Skipping optional dependency: espressif/esp_wifi_remote
+2026-12-29T22:30:46.0335052Z NOTICE: Skipping optional dependency: espressif/esp_hosted
+2026-12-29T22:30:46.0342193Z NOTICE: Skipping optional dependency: espressif/esp_lcd_st7701
+2026-12-29T22:30:46.0343752Z NOTICE: Skipping optional dependency: espressif/esp_video
+2026-12-29T22:30:46.0346167Z NOTICE: Skipping optional dependency: espressif/esp32-camera
+2026-12-29T22:30:46.4613686Z -- Project sdkconfig file /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig
+2026-12-29T22:30:46.5452609Z /tmp/kconfgen_tmpt8wskqu0:5: warning: '"Not determined"' is not a valid value for the bool symbol SOC_BROWNOUT_RESET_SUPPORTED (defined at /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/./components/soc/esp32c3/include/soc/Kconfig.soc_caps.in:306). Assignment ignored.
+2026-12-29T22:30:46.5453840Z warning: the value 'y' is invalid for SOC_MPI_OPERATIONS_NUM (defined at /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/./components/soc/esp32c3/include/soc/Kconfig.soc_caps.in:654), which has type int -- assignment ignored
+2026-12-29T22:30:46.5455485Z warning: the value 'y' is invalid for SOC_EFUSE_SECURE_BOOT_KEY_DIGESTS (defined at /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/./components/soc/esp32c3/include/soc/Kconfig.soc_caps.in:926), which has type int -- assignment ignored
+2026-12-29T22:30:46.5463802Z info: Trying to set symbol ESP_BROWNOUT_DET_LVL_SEL_7 to n, but it is currently selected by choice ESP_BROWNOUT_DET_LVL_SEL. For setting it to n, set another choice symbol to y instead.
+2026-12-29T22:30:46.5465396Z Loading defaults file /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults...
+2026-12-29T22:30:46.5466522Z warning: unknown kconfig symbol 'SOC_TWAI_BRP_DIV_SUPPORTED' assigned to '"Not determined"' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5467803Z warning: unknown kconfig symbol 'SOC_DPORT_WORKAROUND' assigned to '"Not determined"' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5469003Z warning: unknown kconfig symbol 'SOC_CAPS_ECO_VER_MAX' assigned to '301' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5470132Z warning: unknown kconfig symbol 'SOC_DAC_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5471271Z warning: unknown kconfig symbol 'SOC_MCPWM_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5472123Z warning: unknown kconfig symbol 'SOC_SDMMC_HOST_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5472770Z warning: unknown kconfig symbol 'SOC_PCNT_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5473421Z warning: unknown kconfig symbol 'SOC_SDIO_SLAVE_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5474233Z warning: unknown kconfig symbol 'SOC_EMAC_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5475267Z warning: unknown kconfig symbol 'SOC_ULP_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5476311Z warning: unknown kconfig symbol 'SOC_CCOMP_TIMER_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5477371Z warning: unknown kconfig symbol 'SOC_RTC_SLOW_MEM_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5478615Z warning: unknown kconfig symbol 'SOC_TOUCH_SENSOR_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5479666Z warning: unknown kconfig symbol 'SOC_ULP_FSM_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5480685Z warning: unknown kconfig symbol 'SOC_MPU_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5481746Z warning: unknown kconfig symbol 'SOC_DPORT_WORKAROUND_DIS_INTERRUPT_LVL' assigned to '5' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5482817Z warning: unknown kconfig symbol 'SOC_XTAL_SUPPORT_26M' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5483867Z warning: unknown kconfig symbol 'SOC_XTAL_SUPPORT_AUTO_DETECT' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5484926Z warning: unknown kconfig symbol 'SOC_ADC_RTC_CTRL_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5485642Z warning: unknown kconfig symbol 'SOC_IDCACHE_PER_CORE' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5486245Z warning: unknown kconfig symbol 'SOC_CPU_HAS_FPU' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5486863Z warning: unknown kconfig symbol 'SOC_HP_CPU_HAS_MULTIPLE_CORES' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5487487Z warning: unknown kconfig symbol 'SOC_DAC_CHAN_NUM' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5488077Z warning: unknown kconfig symbol 'SOC_DAC_RESOLUTION' assigned to '8' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5488691Z warning: unknown kconfig symbol 'SOC_DAC_DMA_16BIT_ALIGN' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5489335Z warning: unknown kconfig symbol 'SOC_GPIO_VALID_GPIO_MASK' assigned to '0xFFFFFFFFFF' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5490067Z warning: unknown kconfig symbol 'SOC_GPIO_CLOCKOUT_BY_IO_MUX' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5490693Z warning: unknown kconfig symbol 'SOC_I2C_SUPPORT_APB' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5491308Z warning: unknown kconfig symbol 'SOC_I2C_STOP_INDEPENDENT' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5491929Z warning: unknown kconfig symbol 'SOC_I2S_HW_VERSION_1' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5492545Z warning: unknown kconfig symbol 'SOC_I2S_SUPPORTS_APLL' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5493167Z warning: unknown kconfig symbol 'SOC_I2S_SUPPORTS_PDM_RX' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5493872Z warning: unknown kconfig symbol 'SOC_I2S_PDM_MAX_RX_LINES' assigned to '1' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5494682Z warning: unknown kconfig symbol 'SOC_I2S_SUPPORTS_ADC_DAC' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5495300Z warning: unknown kconfig symbol 'SOC_I2S_SUPPORTS_ADC' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5495909Z warning: unknown kconfig symbol 'SOC_I2S_SUPPORTS_DAC' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5496526Z warning: unknown kconfig symbol 'SOC_I2S_SUPPORTS_LCD_CAMERA' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5497157Z warning: unknown kconfig symbol 'SOC_I2S_MAX_DATA_WIDTH' assigned to '24' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5497790Z warning: unknown kconfig symbol 'SOC_I2S_TRANS_SIZE_ALIGN_WORD' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5498515Z warning: unknown kconfig symbol 'SOC_I2S_LCD_I80_VARIANT' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5499157Z warning: unknown kconfig symbol 'SOC_LCD_I80_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5499758Z warning: unknown kconfig symbol 'SOC_LCD_I80_BUSES' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5500369Z warning: unknown kconfig symbol 'SOC_LCD_I80_BUS_WIDTH' assigned to '24' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5501002Z warning: unknown kconfig symbol 'SOC_LEDC_HAS_TIMER_SPECIFIC_MUX' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5501644Z warning: unknown kconfig symbol 'SOC_LEDC_SUPPORT_REF_TICK' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5502263Z warning: unknown kconfig symbol 'SOC_LEDC_SUPPORT_HS_MODE' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5502871Z warning: unknown kconfig symbol 'SOC_MCPWM_GROUPS' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5503489Z warning: unknown kconfig symbol 'SOC_MCPWM_TIMERS_PER_GROUP' assigned to '3' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5504262Z warning: unknown kconfig symbol 'SOC_MCPWM_OPERATORS_PER_GROUP' assigned to '3' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5504911Z warning: unknown kconfig symbol 'SOC_MCPWM_COMPARATORS_PER_OPERATOR' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5505577Z warning: unknown kconfig symbol 'SOC_MCPWM_GENERATORS_PER_OPERATOR' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5506236Z warning: unknown kconfig symbol 'SOC_MCPWM_TRIGGERS_PER_OPERATOR' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5506977Z warning: unknown kconfig symbol 'SOC_MCPWM_GPIO_FAULTS_PER_GROUP' assigned to '3' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5507637Z warning: unknown kconfig symbol 'SOC_MCPWM_CAPTURE_TIMERS_PER_GROUP' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5508304Z warning: unknown kconfig symbol 'SOC_MCPWM_CAPTURE_CHANNELS_PER_TIMER' assigned to '3' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5508968Z warning: unknown kconfig symbol 'SOC_MCPWM_GPIO_SYNCHROS_PER_GROUP' assigned to '3' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5509597Z warning: unknown kconfig symbol 'SOC_PCNT_GROUPS' assigned to '1' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5510206Z warning: unknown kconfig symbol 'SOC_PCNT_UNITS_PER_GROUP' assigned to '8' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5510829Z warning: unknown kconfig symbol 'SOC_PCNT_CHANNELS_PER_UNIT' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5511548Z warning: unknown kconfig symbol 'SOC_PCNT_THRES_POINT_PER_UNIT' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5512187Z warning: unknown kconfig symbol 'SOC_RMT_SUPPORT_REF_TICK' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5512822Z warning: unknown kconfig symbol 'SOC_RMT_CHANNEL_CLK_INDEPENDENT' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5513472Z warning: unknown kconfig symbol 'SOC_RTCIO_INPUT_OUTPUT_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5514292Z warning: unknown kconfig symbol 'SOC_RTCIO_HOLD_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5514924Z warning: unknown kconfig symbol 'SOC_RTCIO_WAKE_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5515559Z warning: unknown kconfig symbol 'SOC_SPI_HD_BOTH_INOUT_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5516185Z warning: unknown kconfig symbol 'SOC_SPI_AS_CS_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5516805Z warning: unknown kconfig symbol 'SOC_SPI_DMA_CHAN_NUM' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5517421Z warning: unknown kconfig symbol 'SOC_TOUCH_SENSOR_VERSION' assigned to '1' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5518041Z warning: unknown kconfig symbol 'SOC_TOUCH_SENSOR_NUM' assigned to '10' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5518652Z warning: unknown kconfig symbol 'SOC_TOUCH_SAMPLE_CFG_NUM' assigned to '1' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5519304Z warning: unknown kconfig symbol 'SOC_TWAI_SUPPORT_MULTI_ADDRESS_LAYOUT' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5520047Z warning: unknown kconfig symbol 'SOC_UART_SUPPORT_REF_TICK' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5520671Z warning: unknown kconfig symbol 'SOC_SPIRAM_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5521299Z warning: unknown kconfig symbol 'SOC_SHA_SUPPORT_PARALLEL_ENG' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5521924Z warning: unknown kconfig symbol 'SOC_SHA_ENDIANNESS_BE' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5522543Z warning: unknown kconfig symbol 'SOC_SHA_SUPPORT_SHA384' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5523164Z warning: unknown kconfig symbol 'SOC_SHA_SUPPORT_SHA512' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5523782Z warning: unknown kconfig symbol 'SOC_AES_SUPPORT_AES_192' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5524625Z warning: unknown kconfig symbol 'SOC_SECURE_BOOT_V1' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5525250Z warning: unknown kconfig symbol 'SOC_PM_SUPPORT_EXT0_WAKEUP' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5525885Z warning: unknown kconfig symbol 'SOC_PM_SUPPORT_EXT1_WAKEUP' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5526547Z warning: unknown kconfig symbol 'SOC_PM_SUPPORT_EXT_WAKEUP' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5527189Z warning: unknown kconfig symbol 'SOC_PM_SUPPORT_TOUCH_SENSOR_WAKEUP' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5527838Z warning: unknown kconfig symbol 'SOC_PM_SUPPORT_RTC_PERIPH_PD' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5528475Z warning: unknown kconfig symbol 'SOC_PM_SUPPORT_RTC_FAST_MEM_PD' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5529117Z warning: unknown kconfig symbol 'SOC_PM_SUPPORT_RTC_SLOW_MEM_PD' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5529746Z warning: unknown kconfig symbol 'SOC_PM_SUPPORT_MODEM_PD' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5530395Z warning: unknown kconfig symbol 'SOC_CONFIGURABLE_VDDSDIO_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5531042Z warning: unknown kconfig symbol 'SOC_CLK_APLL_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5531662Z warning: unknown kconfig symbol 'SOC_SDMMC_USE_IOMUX' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5532267Z warning: unknown kconfig symbol 'SOC_SDMMC_NUM_SLOTS' assigned to '2' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5532958Z warning: unknown kconfig symbol 'SOC_WIFI_NAN_SUPPORT' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5533578Z warning: unknown kconfig symbol 'SOC_BT_CLASSIC_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5534412Z warning: unknown kconfig symbol 'SOC_BT_H2C_ENC_KEY_CTRL_ENH_VSC_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5535054Z warning: unknown kconfig symbol 'SOC_ULP_HAS_ADC' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5535687Z warning: unknown kconfig symbol 'SOC_EMAC_RMII_CLK_OUT_INTERNAL_LOOPBACK' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5536351Z warning: unknown kconfig symbol 'ESP_ROM_HAS_UART_BUF_SWITCH' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5536987Z warning: unknown kconfig symbol 'ESP_ROM_HAS_OUTPUT_PUTC_FUNC' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5537714Z warning: unknown kconfig symbol 'BTDM_CTRL_MODE_BLE_ONLY' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5538341Z warning: unknown kconfig symbol 'BTDM_CTRL_MODE_BR_EDR_ONLY' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5538955Z warning: unknown kconfig symbol 'BTDM_CTRL_MODE_BTDM' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5539567Z warning: unknown kconfig symbol 'BTDM_CTRL_BLE_MAX_CONN' assigned to '3' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5540208Z warning: unknown kconfig symbol 'BTDM_CTRL_BR_EDR_SCO_DATA_PATH_EFF' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5540852Z warning: unknown kconfig symbol 'BTDM_CTRL_PCM_ROLE_EFF' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5541468Z warning: unknown kconfig symbol 'BTDM_CTRL_PCM_POLAR_EFF' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5542105Z warning: unknown kconfig symbol 'BTDM_CTRL_PCM_FSYNCSHP_EFF' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5542737Z warning: unknown kconfig symbol 'BTDM_CTRL_BLE_MAX_CONN_EFF' assigned to '3' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5543381Z warning: unknown kconfig symbol 'BTDM_CTRL_BR_EDR_MAX_ACL_CONN_EFF' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5544155Z warning: unknown kconfig symbol 'BTDM_CTRL_BR_EDR_MAX_SYNC_CONN_EFF' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5544808Z warning: unknown kconfig symbol 'BTDM_CTRL_PINNED_TO_CORE_0' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5545524Z warning: unknown kconfig symbol 'BTDM_CTRL_PINNED_TO_CORE_1' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5546152Z warning: unknown kconfig symbol 'BTDM_CTRL_PINNED_TO_CORE' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5546772Z warning: unknown kconfig symbol 'BTDM_CTRL_HCI_MODE_VHCI' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5547398Z warning: unknown kconfig symbol 'BTDM_CTRL_HCI_MODE_UART_H4' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5548021Z warning: unknown kconfig symbol 'BTDM_CTRL_MODEM_SLEEP' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5548659Z warning: unknown kconfig symbol 'BTDM_CTRL_MODEM_SLEEP_MODE_ORIG' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5549303Z warning: unknown kconfig symbol 'BTDM_CTRL_MODEM_SLEEP_MODE_EVED' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5549951Z warning: unknown kconfig symbol 'BTDM_CTRL_LPCLK_SEL_MAIN_XTAL' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5550676Z warning: unknown kconfig symbol 'BTDM_BLE_DEFAULT_SCA_250PPM' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5551333Z warning: unknown kconfig symbol 'BTDM_BLE_SLEEP_CLOCK_ACCURACY_INDEX_EFF' assigned to '1' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5551980Z warning: unknown kconfig symbol 'BTDM_BLE_SCAN_DUPL' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5552591Z warning: unknown kconfig symbol 'BTDM_SCAN_DUPL_TYPE_DEVICE' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5553220Z warning: unknown kconfig symbol 'BTDM_SCAN_DUPL_TYPE_DATA' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5553857Z warning: unknown kconfig symbol 'BTDM_SCAN_DUPL_TYPE_DATA_DEVICE' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5554554Z warning: unknown kconfig symbol 'BTDM_SCAN_DUPL_TYPE' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5555177Z warning: unknown kconfig symbol 'BTDM_SCAN_DUPL_CACHE_SIZE' assigned to '100' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5555829Z warning: unknown kconfig symbol 'BTDM_SCAN_DUPL_CACHE_REFRESH_PERIOD' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5556486Z warning: unknown kconfig symbol 'BTDM_BLE_MESH_SCAN_DUPL_EN' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5557123Z warning: unknown kconfig symbol 'BTDM_CTRL_FULL_SCAN_SUPPORTED' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5557786Z warning: unknown kconfig symbol 'BTDM_CTRL_SCAN_BACKOFF_UPPERLIMITMAX' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5558595Z warning: unknown kconfig symbol 'BTDM_CTRL_CHECK_CONNECT_IND_ACCESS_ADDRESS' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5559273Z warning: unknown kconfig symbol 'BTDM_BLE_ADV_REPORT_FLOW_CTRL_SUPP' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5559935Z warning: unknown kconfig symbol 'BTDM_BLE_ADV_REPORT_FLOW_CTRL_NUM' assigned to '100' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5560601Z warning: unknown kconfig symbol 'BTDM_BLE_ADV_REPORT_DISCARD_THRSHOLD' assigned to '20' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5561253Z warning: unknown kconfig symbol 'BTDM_BLE_LLCP_CONN_UPDATE' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5561892Z warning: unknown kconfig symbol 'BTDM_BLE_LLCP_CHAN_MAP_UPDATE' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5562538Z warning: unknown kconfig symbol 'BTDM_RESERVE_DRAM' assigned to '0xdb5c' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5563231Z warning: unknown kconfig symbol 'BTDM_CTRL_HLI' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5563824Z warning: unknown kconfig symbol 'ESP32_REV_MIN_0' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5564490Z warning: unknown kconfig symbol 'ESP32_REV_MIN_1' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5565088Z warning: unknown kconfig symbol 'ESP32_REV_MIN_1_1' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5565683Z warning: unknown kconfig symbol 'ESP32_REV_MIN_2' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5566267Z warning: unknown kconfig symbol 'ESP32_REV_MIN_3' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5566857Z warning: unknown kconfig symbol 'ESP32_REV_MIN_3_1' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5567450Z warning: unknown kconfig symbol 'ESP32_REV_MIN' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5568042Z warning: unknown kconfig symbol 'ESP32_REV_MIN_FULL' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5568650Z warning: unknown kconfig symbol 'ESP32_REV_MAX_FULL' assigned to '399' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5569293Z warning: unknown kconfig symbol 'ESP32_UNIVERSAL_MAC_ADDRESSES_TWO' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5569963Z warning: unknown kconfig symbol 'ESP32_UNIVERSAL_MAC_ADDRESSES_FOUR' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5570627Z warning: unknown kconfig symbol 'ESP32_UNIVERSAL_MAC_ADDRESSES' assigned to '4' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5571330Z warning: unknown kconfig symbol 'XTAL_FREQ_26' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5571915Z warning: unknown kconfig symbol 'XTAL_FREQ_32' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5572506Z warning: unknown kconfig symbol 'XTAL_FREQ_AUTO' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5573087Z warning: unknown kconfig symbol 'SPIRAM' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5573685Z warning: unknown kconfig symbol 'ESP_DEFAULT_CPU_FREQ_MHZ_240' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5574500Z warning: unknown kconfig symbol 'ESP32_USE_FIXED_STATIC_RAM_SIZE' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5575169Z warning: unknown kconfig symbol 'ESP_SYSTEM_ESP32_SRAM1_REGION_AS_IRAM' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5575800Z warning: unknown kconfig symbol 'ESP32_TRAX' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5576496Z warning: unknown kconfig symbol 'ESP32_TRACEMEM_RESERVE_DRAM' assigned to '0x0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5577140Z warning: unknown kconfig symbol 'ESP_BROWNOUT_DET_LVL_SEL_0' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5577772Z warning: unknown kconfig symbol 'ESP_BROWNOUT_DET_LVL_SEL_1' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5578412Z warning: unknown kconfig symbol 'ESP32_DISABLE_BASIC_ROM_CONSOLE' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5579031Z warning: unknown kconfig symbol 'ESP32_NO_BLOBS' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5579656Z warning: unknown kconfig symbol 'ESP32_DEEP_SLEEP_WAKEUP_DELAY' assigned to '2000' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5580321Z warning: unknown kconfig symbol 'ESP_SLEEP_DEEP_SLEEP_WAKEUP_DELAY' assigned to '2000' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5580973Z warning: unknown kconfig symbol 'ESP32_RTC_CLK_SRC_INT_RC' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5581612Z warning: unknown kconfig symbol 'ESP32_RTC_CLOCK_SOURCE_INTERNAL_RC' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5582264Z warning: unknown kconfig symbol 'ESP32_RTC_CLK_SRC_EXT_CRYS' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5582930Z warning: unknown kconfig symbol 'ESP32_RTC_CLOCK_SOURCE_EXTERNAL_CRYSTAL' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5583589Z warning: unknown kconfig symbol 'ESP32_RTC_CLK_SRC_EXT_OSC' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5584450Z warning: unknown kconfig symbol 'ESP32_RTC_CLOCK_SOURCE_EXTERNAL_OSC' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5585125Z warning: unknown kconfig symbol 'ESP32_RTC_CLK_SRC_INT_8MD256' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5585782Z warning: unknown kconfig symbol 'ESP32_RTC_CLOCK_SOURCE_INTERNAL_8MD256' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5586439Z warning: unknown kconfig symbol 'ESP32_RTC_CLK_CAL_CYCLES' assigned to '1024' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5587057Z warning: unknown kconfig symbol 'ESP32_XTAL_FREQ_26' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5587658Z warning: unknown kconfig symbol 'ESP32_XTAL_FREQ_40' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5588266Z warning: unknown kconfig symbol 'ESP32_XTAL_FREQ_AUTO' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5588961Z warning: unknown kconfig symbol 'ESP32_XTAL_FREQ' assigned to '40' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5589559Z warning: unknown kconfig symbol 'SPIRAM_SUPPORT' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5590158Z warning: unknown kconfig symbol 'ESP32_SPIRAM_SUPPORT' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5590790Z warning: unknown kconfig symbol 'ESP32_DEFAULT_CPU_FREQ_80' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5591424Z warning: unknown kconfig symbol 'ESP32_DEFAULT_CPU_FREQ_160' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5592065Z warning: unknown kconfig symbol 'ESP32_DEFAULT_CPU_FREQ_240' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5592696Z warning: unknown kconfig symbol 'ESP32_DEFAULT_CPU_FREQ_MHZ' assigned to '160' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5593332Z warning: unknown kconfig symbol 'TRACEMEM_RESERVE_DRAM' assigned to '0x0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5883676Z warning: unknown kconfig symbol 'ESP32_PANIC_PRINT_HALT' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5884690Z warning: unknown kconfig symbol 'ESP32_PANIC_PRINT_REBOOT' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5885677Z warning: unknown kconfig symbol 'ESP32_PANIC_SILENT_REBOOT' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5886312Z warning: unknown kconfig symbol 'ESP32_PANIC_GDBSTUB' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5886943Z warning: unknown kconfig symbol 'ESP32_DEBUG_OCDAWARE' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5887560Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5888462Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL_SEL_0' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5889092Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL_SEL_1' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5889726Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL_SEL_2' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5890362Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL_SEL_3' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5890996Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL_SEL_4' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5891627Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL_SEL_5' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5892258Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL_SEL_6' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5892984Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL_SEL_7' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5893606Z warning: unknown kconfig symbol 'ESP32_BROWNOUT_DET_LVL' assigned to '0' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5894392Z warning: unknown kconfig symbol 'DISABLE_BASIC_ROM_CONSOLE' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5895030Z warning: unknown kconfig symbol 'ESP32_TIME_SYSCALL_USE_RTC_HRT' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5895684Z warning: unknown kconfig symbol 'ESP32_TIME_SYSCALL_USE_RTC_FRC1' assigned to 'y' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5896329Z warning: unknown kconfig symbol 'ESP32_TIME_SYSCALL_USE_RTC' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5896953Z warning: unknown kconfig symbol 'ESP32_TIME_SYSCALL_USE_HRT' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5897594Z warning: unknown kconfig symbol 'ESP32_TIME_SYSCALL_USE_FRC1' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5898230Z warning: unknown kconfig symbol 'ESP32_TIME_SYSCALL_USE_NONE' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.5898867Z warning: unknown kconfig symbol 'ESP32_ULP_COPROC_ENABLED' assigned to 'n' in /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/sdkconfig.defaults
+2026-12-29T22:30:46.6187599Z CMake Warning at /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/project_include.cmake:24 (message):
+2026-12-29T22:30:46.6188278Z   Partition table CSV file
+2026-12-29T22:30:46.6188716Z   /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/partitions.csv
+2026-12-29T22:30:46.6189234Z   not found.  Change custom partition CSV path in menuconfig.
+2026-12-29T22:30:46.6189585Z Call Stack (most recent call first):
+2026-12-29T22:30:46.6190294Z   /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/tools/cmake/build.cmake:457 (include)
+2026-12-29T22:30:46.6190777Z   /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/tools/cmake/build.cmake:690 (__build_process_project_includes)
+2026-12-29T22:30:46.6191274Z   /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/tools/cmake/project.cmake:710 (idf_build_process)
+2026-12-29T22:30:46.6191611Z   CMakeLists.txt:18 (project)
+2026-12-29T22:30:46.6191722Z 
+2026-12-29T22:30:46.6191725Z 
+2026-12-29T22:30:46.6848425Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/riscv/ld/rom.api.ld
+2026-12-29T22:30:46.6915833Z CMake Deprecation Warning at /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/mbedtls/mbedtls/CMakeLists.txt:21 (cmake_minimum_required):
+2026-12-29T22:30:46.6916493Z   Compatibility with CMake < 3.10 will be removed from a future version of
+2026-12-29T22:30:46.6916876Z   CMake.
+2026-12-29T22:30:46.6917067Z 
+2026-12-29T22:30:46.6917293Z   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+2026-12-29T22:30:46.6917734Z   to tell CMake that the project requires at least <min> but has been updated
+2026-12-29T22:30:46.6918371Z   to work with policies introduced by <max> or earlier.
+2026-12-29T22:30:46.6918627Z 
+2026-12-29T22:30:46.6918735Z 
+2026-12-29T22:30:46.7299266Z -- Found Python3: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/python_env/idf5.4_py3.12_env/bin/python (found version "3.12.13") found components: Interpreter
+2026-12-29T22:30:46.7556226Z -- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+2026-12-29T22:30:46.7975140Z -- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+2026-12-29T22:30:46.7981650Z -- Found Threads: TRUE
+2026-12-29T22:30:46.8005037Z -- Performing Test C_COMPILER_SUPPORTS_WFORMAT_SIGNEDNESS
+2026-12-29T22:30:46.8338115Z -- Performing Test C_COMPILER_SUPPORTS_WFORMAT_SIGNEDNESS - Success
+2026-12-29T22:30:46.8799354Z Traceback (most recent call last):
+2026-12-29T22:30:46.8799941Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 362, in <module>
+2026-12-29T22:30:46.8800429Z     main()
+2026-12-29T22:30:46.8800774Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 331, in main
+2026-12-29T22:30:46.8824622Z     target = ParttoolTarget(**target_args)
+2026-12-29T22:30:46.8825093Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.8825795Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 86, in __init__
+2026-12-29T22:30:46.8826522Z     with open(partition_table_file, 'rb') as f:
+2026-12-29T22:30:46.8826827Z          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.8827559Z FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/partitions.csv'
+2026-12-29T22:30:46.9053136Z Traceback (most recent call last):
+2026-12-29T22:30:46.9053534Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 362, in <module>
+2026-12-29T22:30:46.9053907Z     main()
+2026-12-29T22:30:46.9055166Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 331, in main
+2026-12-29T22:30:46.9055779Z     target = ParttoolTarget(**target_args)
+2026-12-29T22:30:46.9056068Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.9056646Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 86, in __init__
+2026-12-29T22:30:46.9057269Z     with open(partition_table_file, 'rb') as f:
+2026-12-29T22:30:46.9057573Z          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.9058313Z FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/partitions.csv'
+2026-12-29T22:30:46.9290408Z Traceback (most recent call last):
+2026-12-29T22:30:46.9291026Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 362, in <module>
+2026-12-29T22:30:46.9291545Z     main()
+2026-12-29T22:30:46.9295730Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 331, in main
+2026-12-29T22:30:46.9296409Z     target = ParttoolTarget(**target_args)
+2026-12-29T22:30:46.9296719Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.9297346Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 86, in __init__
+2026-12-29T22:30:46.9298015Z     with open(partition_table_file, 'rb') as f:
+2026-12-29T22:30:46.9298360Z          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.9298990Z FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/partitions.csv'
+2026-12-29T22:30:46.9378904Z -- App "tuya_open_sdk" version: 2f959ea
+2026-12-29T22:30:46.9630321Z Traceback (most recent call last):
+2026-12-29T22:30:46.9630971Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 362, in <module>
+2026-12-29T22:30:46.9631428Z     main()
+2026-12-29T22:30:46.9632512Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 331, in main
+2026-12-29T22:30:46.9632993Z     target = ParttoolTarget(**target_args)
+2026-12-29T22:30:46.9633188Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.9633541Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 86, in __init__
+2026-12-29T22:30:46.9633933Z     with open(partition_table_file, 'rb') as f:
+2026-12-29T22:30:46.9634270Z          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.9634638Z FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/partitions.csv'
+2026-12-29T22:30:46.9875007Z Traceback (most recent call last):
+2026-12-29T22:30:46.9875434Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 362, in <module>
+2026-12-29T22:30:46.9875912Z     main()
+2026-12-29T22:30:46.9885693Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 331, in main
+2026-12-29T22:30:46.9886373Z     target = ParttoolTarget(**target_args)
+2026-12-29T22:30:46.9886678Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.9887287Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 86, in __init__
+2026-12-29T22:30:46.9887949Z     with open(partition_table_file, 'rb') as f:
+2026-12-29T22:30:46.9888262Z          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:46.9888892Z FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/partitions.csv'
+2026-12-29T22:30:47.0058611Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/build/esp-idf/esp_system/ld/memory.ld
+2026-12-29T22:30:47.0059783Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/build/esp-idf/esp_system/ld/sections.ld.in
+2026-12-29T22:30:47.0117859Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.ld
+2026-12-29T22:30:47.0118999Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.api.ld
+2026-12-29T22:30:47.0125273Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.bt_funcs.ld
+2026-12-29T22:30:47.0126318Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.libgcc.ld
+2026-12-29T22:30:47.0127283Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.version.ld
+2026-12-29T22:30:47.0128351Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.eco3.ld
+2026-12-29T22:30:47.0129322Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.eco3_bt_funcs.ld
+2026-12-29T22:30:47.0130367Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.newlib.ld
+2026-12-29T22:30:47.0207286Z -- Adding linker script /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/soc/esp32c3/ld/esp32c3.peripherals.ld
+2026-12-29T22:30:47.1848152Z -- CONFIG_ESP32P4_SELECTS_REV_LESS_V3 is 
+2026-12-29T22:30:47.1848561Z -- IDF_VERSION_MAJOR is 5
+2026-12-29T22:30:47.1848839Z -- IDF_VERSION_MINOR is 4
+2026-12-29T22:30:47.1849104Z -- IDF_VERSION_PATCH is 0
+2026-12-29T22:30:47.1849380Z -- TARGET_LIB_PATH is set to: esp32c3
+2026-12-29T22:30:47.2100568Z Traceback (most recent call last):
+2026-12-29T22:30:47.2101285Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 362, in <module>
+2026-12-29T22:30:47.2101659Z     main()
+2026-12-29T22:30:47.2101986Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 331, in main
+2026-12-29T22:30:47.2102505Z     target = ParttoolTarget(**target_args)
+2026-12-29T22:30:47.2102710Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:47.2103124Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 86, in __init__
+2026-12-29T22:30:47.2103547Z     with open(partition_table_file, 'rb') as f:
+2026-12-29T22:30:47.2103752Z          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:47.2104395Z FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/partitions.csv'
+2026-12-29T22:30:47.2362077Z Traceback (most recent call last):
+2026-12-29T22:30:47.2362894Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 362, in <module>
+2026-12-29T22:30:47.2363746Z     main()
+2026-12-29T22:30:47.2364658Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 331, in main
+2026-12-29T22:30:47.2365552Z     target = ParttoolTarget(**target_args)
+2026-12-29T22:30:47.2365948Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:47.2379672Z   File "/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table/parttool.py", line 86, in __init__
+2026-12-29T22:30:47.2380376Z     with open(partition_table_file, 'rb') as f:
+2026-12-29T22:30:47.2380700Z          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-29T22:30:47.2381353Z FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/partitions.csv'
+2026-12-29T22:30:47.2503322Z -- ESP_LCD_PANEL_IO_ADDITIONS: 1.0.1
+2026-12-29T22:30:47.2575307Z -- ESP_LCD_SH8601: 1.0.2
+2026-12-29T22:30:47.2846634Z -- Component idf::tuyaopen_port will be linked with -Wl,--whole-archive
+2026-12-29T22:30:47.3509971Z -- Components: app_trace app_update bootloader bootloader_support bt cmock console cxx driver efuse esp-tls esp_adc esp_app_format esp_bootloader_format esp_coex esp_common esp_driver_ana_cmpr esp_driver_cam esp_driver_dac esp_driver_gpio esp_driver_gptimer esp_driver_i2c esp_driver_i2s esp_driver_isp esp_driver_jpeg esp_driver_ledc esp_driver_mcpwm esp_driver_parlio esp_driver_pcnt esp_driver_ppa esp_driver_rmt esp_driver_sdio esp_driver_sdm esp_driver_sdmmc esp_driver_sdspi esp_driver_spi esp_driver_touch_sens esp_driver_tsens esp_driver_uart esp_driver_usb_serial_jtag esp_eth esp_event esp_gdbstub esp_hid esp_http_client esp_http_server esp_https_ota esp_https_server esp_hw_support esp_lcd esp_local_ctrl esp_mm esp_netif esp_netif_stack esp_partition esp_phy esp_pm esp_psram esp_ringbuf esp_rom esp_security esp_system esp_timer esp_vfs_console esp_wifi espcoredump espressif__cjson espressif__cmake_utilities espressif__dl_fft espressif__esp-dsp espressif__esp-sr espressif__esp_codec_dev espressif__esp_io_expander espressif__esp_io_expander_tca9554 espressif__esp_lcd_panel_io_additions espressif__esp_lcd_touch espressif__esp_lcd_touch_ft5x06 espressif__esp_lcd_touch_gt911 esptool_py fatfs freertos hal heap http_parser idf_test ieee802154 json log lwip main mbedtls mqtt newlib nvs_flash nvs_sec_provider openthread partition_table protobuf-c protocomm pthread riscv rt sdmmc soc spi_flash spiffs tcp_transport tuyaopen_port tuyaos_adapter ulp unity usb vfs waveshare__esp_lcd_sh8601 wear_levelling wifi_provisioning wpa_supplicant
+2026-12-29T22:30:47.3533929Z -- Component paths: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/app_trace /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/app_update /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bootloader /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bootloader_support /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/bt /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/cmock /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/console /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/cxx /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/driver /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/efuse /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp-tls /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_adc /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_app_format /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_bootloader_format /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_coex /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_common /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_ana_cmpr /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_cam /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_dac /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_gpio /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_gptimer /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_i2c /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_i2s /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_isp /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_jpeg /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_ledc /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_mcpwm /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_parlio /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_pcnt /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_ppa /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_rmt /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_sdio /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_sdm /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_sdmmc /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_sdspi /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_spi /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_touch_sens /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_tsens /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_uart /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_driver_usb_serial_jtag /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_eth /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_event /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_gdbstub /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_hid /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_http_client /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_http_server /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_https_ota /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_https_server /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_hw_support /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_lcd /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_local_ctrl /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_mm /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_netif /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_netif_stack /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_partition /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_phy /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_pm /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_psram /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_ringbuf /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_security /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_system /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_timer /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_vfs_console /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_wifi /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/espcoredump /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__cjson /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__cmake_utilities /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__dl_fft /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp-dsp /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp-sr /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp_codec_dev /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp_io_expander /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp_io_expander_tca9554 /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp_lcd_panel_io_additions /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp_lcd_touch /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp_lcd_touch_ft5x06 /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/espressif__esp_lcd_touch_gt911 /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esptool_py /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/fatfs /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/hal /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/heap /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/http_parser /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/idf_test /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/ieee802154 /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/json /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/log /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/lwip /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/main /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/mbedtls /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/mqtt /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/newlib /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/nvs_flash /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/nvs_sec_provider /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/openthread /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/partition_table /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/protobuf-c /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/protocomm /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/pthread /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/riscv /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/rt /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/sdmmc /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/soc /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/spi_flash /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/spiffs /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/tcp_transport /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/components/tuyaopen_port /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/ulp /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/unity /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/usb /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/vfs /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/managed_components/waveshare__esp_lcd_sh8601 /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/wear_levelling /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/wifi_provisioning /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/wpa_supplicant
+2026-12-29T22:30:47.3558694Z -- Configuring done (6.3s)
+2026-12-29T22:30:47.7812429Z -- Generating done (0.4s)
+2026-12-29T22:30:47.7816234Z -- Build files have been written to: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/build
+2026-12-29T22:30:47.8867071Z project_name: $switch_demo
+2026-12-29T22:30:47.8867337Z platform: ESP32
+2026-12-29T22:30:47.8867513Z framework: base
+2026-12-29T22:30:47.8867661Z chip: esp32c3
+2026-12-29T22:30:47.8867804Z old_target: esp32c3
+2026-12-29T22:30:47.8867949Z No need prepare.
+2026-12-29T22:30:47.8868100Z delete: .target
+2026-12-29T22:30:47.8868244Z delete: .app
+2026-12-29T22:30:47.8868604Z delete: sdkconfig
+2026-12-29T22:30:47.8868752Z delete: sdkconfig.old
+2026-12-29T22:30:47.8868907Z delete: sdkconfig.defaults
+2026-12-29T22:30:47.8869067Z delete: build
+2026-12-29T22:30:47.8869562Z do subprocess: . /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/export.sh && cd /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk && idf.py set-target esp32c3
+2026-12-29T22:30:47.9013222Z [INFO]: Build setup for [switch_demo] success.
+2026-12-29T22:30:47.9013564Z [INFO]: >>> subprocess >>>
+2026-12-29T22:30:47.9014828Z cmake -G Ninja /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen -DTOS_PYTHON=/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/.venv/bin/python -DTOS_PROJECT_NAME=switch_demo -DTOS_PROJECT_ROOT=/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo -DTOS_PROJECT_PLATFORM=ESP32 -DTOS_FRAMEWORK=base -DTOS_PROJECT_CHIP=esp32c3 -DTOS_PROJECT_BOARD=ESP32-C3
+2026-12-29T22:30:47.9758541Z -- #################### TuyaOpen CMakeLists.txt Start ####################
+2026-12-29T22:30:47.9759069Z -- Now is UNIX-like OS's.
+2026-12-29T22:30:47.9898438Z -- [TOP] System processor: x86_64
+2026-12-29T22:30:47.9900517Z -- [TOP] Using framework [base].
+2026-12-29T22:30:47.9988885Z -- [KCONFIG] Use dot-config to generate cmake-config.
+2026-12-29T22:30:48.0162150Z -- [KCONFIG] Use dot-config to generate header-file.
+2026-12-29T22:30:48.0338662Z -- [TOP] Using toolchain file [].
+2026-12-29T22:30:48.0707642Z -- The C compiler identification is GNU 14.2.0
+2026-12-29T22:30:48.1175002Z -- The CXX compiler identification is GNU 14.2.0
+2026-12-29T22:30:48.1235257Z -- Detecting C compiler ABI info
+2026-12-29T22:30:48.1613006Z -- Detecting C compiler ABI info - done
+2026-12-29T22:30:48.1723514Z -- Check for working C compiler: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/tools/riscv32-esp-elf/esp-14.2.0_20241119/riscv32-esp-elf/bin/riscv32-esp-elf-gcc - skipped
+2026-12-29T22:30:48.1725309Z -- Detecting C compile features
+2026-12-29T22:30:48.1727943Z -- Detecting C compile features - done
+2026-12-29T22:30:48.1816883Z -- Detecting CXX compiler ABI info
+2026-12-29T22:30:48.2245436Z -- Detecting CXX compiler ABI info - done
+2026-12-29T22:30:48.2366914Z -- Check for working CXX compiler: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/tools/riscv32-esp-elf/esp-14.2.0_20241119/riscv32-esp-elf/bin/riscv32-esp-elf-g++ - skipped
+2026-12-29T22:30:48.2368769Z -- Detecting CXX compile features
+2026-12-29T22:30:48.2375213Z -- Detecting CXX compile features - done
+2026-12-29T22:30:48.2452026Z -- IDF_TOOLS_PATH: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif
+2026-12-29T22:30:48.2587773Z -- Using mbedtls from platform
+2026-12-29T22:30:48.2619658Z -- [TOP] Using example [switch_demo].
+2026-12-29T22:30:48.2621655Z -- [TOP] PLATFORM_NEED_LIBS: tuyaapp tuyaopen
+2026-12-29T22:30:48.2835787Z -- [36m#################### TuyaOpen CMakeLists.txt End ####################[m
+2026-12-29T22:30:48.2844338Z -- Configuring done (0.3s)
+2026-12-29T22:30:48.3415395Z -- Generating done (0.1s)
+2026-12-29T22:30:48.3418946Z -- Build files have been written to: /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/.build
+2026-12-29T22:30:48.3491704Z [INFO]: Cmake configure success.
+2026-12-29T22:30:48.3491982Z [INFO]: >>> subprocess >>>
+2026-12-29T22:30:48.3492226Z ninja example 
+2026-12-29T22:30:48.3555234Z [0/2] Re-checking globbed directories...
+2026-12-29T22:30:48.5628307Z [1/191] Building C object CMakeFiles/tuyaapp.dir/apps/tuya_cloud/switch_demo/src/cli_cmd.c.o
+2026-12-29T22:30:48.5629856Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:148:14: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5631114Z   148 |     {.name = "switch", .func = switch_test, .help = "switch test"},
+2026-12-29T22:30:48.5631741Z       |              ^~~~~~~~
+2026-12-29T22:30:48.5632666Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:148:53: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5633989Z   148 |     {.name = "switch", .func = switch_test, .help = "switch test"},
+2026-12-29T22:30:48.5634849Z       |                                                     ^~~~~~~~~~~~~
+2026-12-29T22:30:48.5635847Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:149:14: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5636847Z   149 |     {.name = "kv", .func = tal_kv_cmd, .help = "kv test"},
+2026-12-29T22:30:48.5637344Z       |              ^~~~
+2026-12-29T22:30:48.5638266Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:149:48: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5639275Z   149 |     {.name = "kv", .func = tal_kv_cmd, .help = "kv test"},
+2026-12-29T22:30:48.5639787Z       |                                                ^~~~~~~~~
+2026-12-29T22:30:48.5640747Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:150:14: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5641776Z   150 |     {.name = "sys", .func = system_cmd, .help = "system  cmd"},
+2026-12-29T22:30:48.5642271Z       |              ^~~~~
+2026-12-29T22:30:48.5643171Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:150:49: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5644558Z   150 |     {.name = "sys", .func = system_cmd, .help = "system  cmd"},
+2026-12-29T22:30:48.5645091Z       |                                                 ^~~~~~~~~~~~~
+2026-12-29T22:30:48.5646040Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:151:14: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5647016Z   151 |     {.name = "reset", .func = reset, .help = "reset iot"},
+2026-12-29T22:30:48.5647522Z       |              ^~~~~~~
+2026-12-29T22:30:48.5648393Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:151:46: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5649431Z   151 |     {.name = "reset", .func = reset, .help = "reset iot"},
+2026-12-29T22:30:48.5649928Z       |                                              ^~~~~~~~~~~
+2026-12-29T22:30:48.5651095Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:152:14: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5652112Z   152 |     {.name = "stop", .func = stop, .help = "stop iot"},
+2026-12-29T22:30:48.5652596Z       |              ^~~~~~
+2026-12-29T22:30:48.5653516Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:152:44: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5654653Z   152 |     {.name = "stop", .func = stop, .help = "stop iot"},
+2026-12-29T22:30:48.5655138Z       |                                            ^~~~~~~~~~
+2026-12-29T22:30:48.5656069Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:153:14: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5657047Z   153 |     {.name = "start", .func = start, .help = "start iot"},
+2026-12-29T22:30:48.5657527Z       |              ^~~~~~~
+2026-12-29T22:30:48.5658396Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:153:46: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5659637Z   153 |     {.name = "start", .func = start, .help = "start iot"},
+2026-12-29T22:30:48.5660148Z       |                                              ^~~~~~~~~~~
+2026-12-29T22:30:48.5661092Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:154:14: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5662062Z   154 |     {.name = "mem", .func = mem, .help = "mem size"},
+2026-12-29T22:30:48.5662540Z       |              ^~~~~
+2026-12-29T22:30:48.5663487Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:154:42: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5664751Z   154 |     {.name = "mem", .func = mem, .help = "mem size"},
+2026-12-29T22:30:48.5665252Z       |                                          ^~~~~~~~~~
+2026-12-29T22:30:48.5666198Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:155:14: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5667212Z   155 |     {.name = "netmgr", .func = netmgr_cmd, .help = "netmgr cmd"}
+2026-12-29T22:30:48.5667730Z       |              ^~~~~~~~
+2026-12-29T22:30:48.5668608Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/cli_cmd.c:155:52: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5669652Z   155 |     {.name = "netmgr", .func = netmgr_cmd, .help = "netmgr cmd"}
+2026-12-29T22:30:48.5670185Z       |                                                    ^~~~~~~~~~~~
+2026-12-29T22:30:48.5670815Z [2/191] Building C object CMakeFiles/tuyaapp.dir/apps/tuya_cloud/switch_demo/src/esp32c3_hw.c.o
+2026-12-29T22:30:48.5671712Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/esp32c3_hw.c: In function 'esp32c3_hw_init':
+2026-12-29T22:30:48.5672971Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/esp32c3_hw.c:325:21: warning: initialization discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.5673970Z   325 |         .thrdname = "esp32c3_hw",
+2026-12-29T22:30:48.5674976Z       |                     ^~~~~~~~~~~~
+2026-12-29T22:30:48.5804846Z [3/191] Building C object src/system/lib_kv/CMakeFiles/tal_kv.dir/src/lib_kv.c.o
+2026-12-29T22:30:48.5896187Z [4/191] Building C object CMakeFiles/tuyaapp.dir/apps/tuya_cloud/switch_demo/src/reset_netcfg.c.o
+2026-12-29T22:30:48.6785534Z [5/191] Building C object CMakeFiles/tuyaapp.dir/apps/tuya_cloud/switch_demo/src/tuya_main.c.o
+2026-12-29T22:30:48.6786525Z FAILED: CMakeFiles/tuyaapp.dir/apps/tuya_cloud/switch_demo/src/tuya_main.c.o 
+2026-12-29T22:30:48.6884818Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/.espressif/tools/riscv32-esp-elf/esp-14.2.0_20241119/riscv32-esp-elf/bin/riscv32-esp-elf-gcc -DENABLE_BLUETOOTH=1 -DENABLE_PLATFORM_MBEDTLS=1 -DLITTLE_END=1 -DTUYAOPEN_HAS_TKL_FS=1 -DTUYAOPEN_PLATFORM_ESP32=1 -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/.build/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/tuyaopen/include/common -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/adc -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/atomic -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/bluetooth -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/dma2d -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/flash -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/gpio -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/hci -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/i2c -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/i2s -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/init -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/init/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/init/src -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/kws -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/lwip -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/media -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/network -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/pinmux -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/pwm -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/rtc -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/security -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/spi -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/system -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/timer -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/uart -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/utilities -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/utilities/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/utilities/src -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/vad -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/watchdog -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/include/wifi -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/src -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/src/audio -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/src/drivers -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/src/system -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/tuyaopen -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/tuyaopen/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/tuyaos_adapter/tuyaopen/include/system -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/mbedtls/mbedtls/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/mbedtls/port/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/soc/esp32c3/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/soc/esp32c3/register -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/hal/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/hal/platform_port/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_rom/esp32c3/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/lwip/lwip/src/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/lwip/port/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/lwip/port/esp32xx/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/lwip/port/freertos/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/newlib/platform_include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_system/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_hw_support/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/riscv/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/FreeRTOS-Kernel/portable/riscv/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/FreeRTOS-Kernel/portable/riscv/include/freertos -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/config/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/config/include/freertos -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/config/riscv/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/config/riscv/include/freertos -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/esp_additions/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/freertos/esp_additions/include/freertos -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/heap/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/esp-idf/components/esp_common/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/platform/ESP32/tuya_open_sdk/build/config -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/ESP32/common -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/common/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/components/cloud/weather -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/lib_kv/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/lib_kv/littlefs -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/tal_driver/uart -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/tal_image/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/tal_cli/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/netmgr/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/netmgr/wifi_backup -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/tal_sleep/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/authorize -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/tal_wifi/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/tal_bluetooth/nimble/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/boards/ESP32/ESP32-C3 -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/cJSON -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/utilities -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/tuya_transport/include/transport -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/tuya_transport/include/tls -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/tuya_transport/include/http -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/tuya_transport/include/mqtt -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/tuya_transport/config -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/coreHTTP/source/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/coreMQTT/source/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/third_party/backoffAlgorithm/source/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/core_system/include -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/cloud -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/protocol -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/schema -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/lan -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/iot-core/ble -I/home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/tuyaopen-core/port/tuyaopen/interface -march=rv32imc_zicsr_zifencei -Wall -Wextra -Wwrite-strings -Wformat=2 -Wno-format-nonliteral -Wvla -Wlogical-op -Wshadow -Wformat-signedness -Wformat-overflow=2 -Wformat-truncation -ffunction-sections -fdata-sections -Wall -Wno-error=unused-function -Wno-error=incompatible-pointer-types -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -nostartfiles -Os -freorder-blocks -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu17 -Wno-old-style-declaration -include tal_compat.h -MD -MT CMakeFiles/tuyaapp.dir/apps/tuya_cloud/switch_demo/src/tuya_main.c.o -MF CMakeFiles/tuyaapp.dir/apps/tuya_cloud/switch_demo/src/tuya_main.c.o.d -o CMakeFiles/tuyaapp.dir/apps/tuya_cloud/switch_demo/src/tuya_main.c.o -c /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c
+2026-12-29T22:30:48.6965057Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c: In function 'user_upgrade_notify_on':
+2026-12-29T22:30:48.6966084Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:132:48: warning: declaration of 'client' shadows a global declaration [-Wshadow]
+2026-12-29T22:30:48.6967117Z   132 | void user_upgrade_notify_on(tuya_iot_client_t *client, cJSON *upgrade)
+2026-12-29T22:30:48.6967537Z       |                             ~~~~~~~~~~~~~~~~~~~^~~~~~
+2026-12-29T22:30:48.6968145Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:75:19: note: shadowed declaration is here
+2026-12-29T22:30:48.6968748Z    75 | tuya_iot_client_t client;
+2026-12-29T22:30:48.6969012Z       |                   ^~~~~~
+2026-12-29T22:30:48.6969561Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c: In function 'user_event_handler_on':
+2026-12-29T22:30:48.6970509Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:164:47: warning: declaration of 'client' shadows a global declaration [-Wshadow]
+2026-12-29T22:30:48.6971278Z   164 | void user_event_handler_on(tuya_iot_client_t *client, tuya_event_msg_t *event)
+2026-12-29T22:30:48.6971705Z       |                            ~~~~~~~~~~~~~~~~~~~^~~~~~
+2026-12-29T22:30:48.6972271Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:75:19: note: shadowed declaration is here
+2026-12-29T22:30:48.6972818Z    75 | tuya_iot_client_t client;
+2026-12-29T22:30:48.6973245Z       |                   ^~~~~~
+2026-12-29T22:30:48.6982264Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:170:9: error: implicit declaration of function 'esp32c3_hw_set_net_state' [-Wimplicit-function-declaration]
+2026-12-29T22:30:48.6983131Z   170 |         esp32c3_hw_set_net_state(HW_NET_PAIRING);
+2026-12-29T22:30:48.6983444Z       |         ^~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-29T22:30:48.6984189Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:170:34: error: 'HW_NET_PAIRING' undeclared (first use in this function)
+2026-12-29T22:30:48.6984860Z   170 |         esp32c3_hw_set_net_state(HW_NET_PAIRING);
+2026-12-29T22:30:48.6985193Z       |                                  ^~~~~~~~~~~~~~
+2026-12-29T22:30:48.6985940Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:170:34: note: each undeclared identifier is reported only once for each function it appears in
+2026-12-29T22:30:48.6987181Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:175:34: error: 'HW_NET_CONNECTED' undeclared (first use in this function); did you mean 'WFE_CONNECTED'?
+2026-12-29T22:30:48.6988005Z   175 |         esp32c3_hw_set_net_state(HW_NET_CONNECTED);
+2026-12-29T22:30:48.6988335Z       |                                  ^~~~~~~~~~~~~~~~
+2026-12-29T22:30:48.6988655Z       |                                  WFE_CONNECTED
+2026-12-29T22:30:48.6989429Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:211:25: error: implicit declaration of function 'esp32c3_hw_set_relay' [-Wimplicit-function-declaration]
+2026-12-29T22:30:48.6990242Z   211 |                         esp32c3_hw_set_relay(1, _hw_dp->dps[_i].value.dp_bool);
+2026-12-29T22:30:48.6990627Z       |                         ^~~~~~~~~~~~~~~~~~~~
+2026-12-29T22:30:48.6991151Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c: In function 'user_main':
+2026-12-29T22:30:48.6992136Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:351:25: warning: assignment discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.6992943Z   351 |         license.uuid    = TUYA_OPENSDK_UUID;
+2026-12-29T22:30:48.6993253Z       |                         ^
+2026-12-29T22:30:48.6994310Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:352:25: warning: assignment discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.6995106Z   352 |         license.authkey = TUYA_OPENSDK_AUTHKEY;
+2026-12-29T22:30:48.6995616Z       |                         ^
+2026-12-29T22:30:48.6996259Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:366:5: error: 's_esp32c3_client' undeclared (first use in this function)
+2026-12-29T22:30:48.6996921Z   366 |     s_esp32c3_client = &client;
+2026-12-29T22:30:48.6997204Z       |     ^~~~~~~~~~~~~~~~
+2026-12-29T22:30:48.6997934Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:367:5: error: implicit declaration of function 'esp32c3_hw_init' [-Wimplicit-function-declaration]
+2026-12-29T22:30:48.6998775Z   367 |     esp32c3_hw_init(esp32c3_on_channel_toggle, esp32c3_on_reset);
+2026-12-29T22:30:48.6999138Z       |     ^~~~~~~~~~~~~~~
+2026-12-29T22:30:48.6999801Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:367:21: error: 'esp32c3_on_channel_toggle' undeclared (first use in this function)
+2026-12-29T22:30:48.7000564Z   367 |     esp32c3_hw_init(esp32c3_on_channel_toggle, esp32c3_on_reset);
+2026-12-29T22:30:48.7000943Z       |                     ^~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-29T22:30:48.7001620Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:367:48: error: 'esp32c3_on_reset' undeclared (first use in this function)
+2026-12-29T22:30:48.7002601Z   367 |     esp32c3_hw_init(esp32c3_on_channel_toggle, esp32c3_on_reset);
+2026-12-29T22:30:48.7002987Z       |                                                ^~~~~~~~~~~~~~~~
+2026-12-29T22:30:48.7003579Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c: In function 'tuya_app_main':
+2026-12-29T22:30:48.7004931Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/apps/tuya_cloud/switch_demo/src/tuya_main.c:439:29: warning: assignment discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+2026-12-29T22:30:48.7005746Z   439 |     thrd_param.thrdname     = "tuya_app_main";
+2026-12-29T22:30:48.7006063Z       |                             ^
+2026-12-29T22:30:48.7020146Z [6/191] Building C object src/system/lib_kv/CMakeFiles/tal_kv.dir/littlefs/lfs_util.c.o
+2026-12-29T22:30:48.7124903Z [7/191] Building C object src/components/cloud/weather/CMakeFiles/tuya_weather.dir/tuya_weather.c.o
+2026-12-29T22:30:48.7134840Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/components/cloud/weather/tuya_weather.c: In function 'tuya_weather_get':
+2026-12-29T22:30:48.7195112Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/components/cloud/weather/tuya_weather.c:84:64: warning: format '%d' expects argument of type 'int', but argument 5 has type 'TIME_T' {aka 'unsigned int'} [-Wformat=]
+2026-12-29T22:30:48.7196359Z    84 |     post_data_len = snprintf(NULL, 0, "{\"codes\":[%s], \"t\":%d}", code, timestamp);
+2026-12-29T22:30:48.7224566Z       |                                                               ~^          ~~~~~~~~~
+2026-12-29T22:30:48.7225158Z       |                                                                |          |
+2026-12-29T22:30:48.7225469Z       |                                                                int        TIME_T {aka unsigned int}
+2026-12-29T22:30:48.7225722Z       |                                                               %d
+2026-12-29T22:30:48.7226259Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/components/cloud/weather/tuya_weather.c:93:65: warning: format '%d' expects argument of type 'int', but argument 5 has type 'TIME_T' {aka 'unsigned int'} [-Wformat=]
+2026-12-29T22:30:48.7226839Z    93 |     snprintf(post_data, post_data_len, "{\"codes\":[%s], \"t\":%d}", code, timestamp);
+2026-12-29T22:30:48.7227134Z       |                                                                ~^          ~~~~~~~~~
+2026-12-29T22:30:48.7227367Z       |                                                                 |          |
+2026-12-29T22:30:48.7227610Z       |                                                                 int        TIME_T {aka unsigned int}
+2026-12-29T22:30:48.7228082Z       |                                                                %d
+2026-12-29T22:30:48.7228390Z [8/191] Building C object src/system/lib_kv/CMakeFiles/tal_kv.dir/src/kv_serialize.c.o
+2026-12-29T22:30:48.7741828Z [9/191] Building C object src/system/tal_driver/CMakeFiles/tal_driver.dir/uart/tal_uart.c.o
+2026-12-29T22:30:49.3881935Z [10/191] Building C object src/system/lib_kv/CMakeFiles/tal_kv.dir/littlefs/lfs.c.o
+2026-12-29T22:30:49.3882518Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/lib_kv/littlefs/lfs.c: In function 'lfs_dir_commitcrc':
+2026-12-29T22:30:49.3883052Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/lib_kv/littlefs/lfs.c:1721:17: warning: declaration of 'err' shadows a previous local [-Wshadow]
+2026-12-29T22:30:49.3883582Z  1721 |             int err = lfs_bd_sync(lfs, &lfs->pcache, &lfs->rcache, false);
+2026-12-29T22:30:49.3883824Z       |                 ^~~
+2026-12-29T22:30:49.3884314Z /home/runner/work/Tuya-Esp32/Tuya-Esp32/TuyaOpen/src/system/lib_kv/littlefs/lfs.c:1698:13: note: shadowed declaration is here
+2026-12-29T22:30:49.3884662Z  1698 |         int err = lfs_bd_prog(lfs,
+2026-12-29T22:30:49.3884844Z       |             ^~~
+2026-12-29T22:30:49.3885011Z ninja: build stopped: subcommand failed.
+2026-12-29T22:30:49.3889820Z [91m[ERROR]: Build error.[0m
+2026-12-29T22:30:49.3890452Z Success.
+2026-12-29T22:30:49.4152255Z ##[error]Process completed with exit code 1.
+2026-12-29T22:30:49.4245482Z Post job cleanup.
+2026-12-29T22:30:49.4850272Z [command]/usr/bin/git version
+2026-12-29T22:30:49.4891055Z git version 2.56.1
+2026-12-29T22:30:49.4915696Z Temporarily overriding HOME='/home/runner/work/_temp/fbc4b9bc-30e8-4982-ade8-9f68169094b3' before making global git config changes
+2026-12-29T22:30:49.4916483Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-29T22:30:49.4918576Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Tuya-Esp32/Tuya-Esp32
+2026-12-29T22:30:49.4953024Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-29T22:30:49.4983101Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-29T22:30:49.5253595Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-29T22:30:49.5273252Z http.https://github.com/.extraheader
+2026-12-29T22:30:49.5281533Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-29T22:30:49.5322057Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-29T22:30:49.5579486Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-29T22:30:49.5609976Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-29T22:30:49.5959036Z Cleaning up orphan processes
+2026-12-29T22:30:49.6260254Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
