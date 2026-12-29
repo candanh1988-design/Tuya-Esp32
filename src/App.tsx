@@ -177,7 +177,9 @@ export default function App() {
       avgTempSource.length > 0
         ? avgTempSource.reduce((s, d) => s + (d.currentTemp ?? 0), 0) / avgTempSource.length
         : null;
-    const cloudCount = devices.filter((d) => d.source === 'tuya_cloud').length;
+    const cloudCount = devices.filter(
+      (d) => d.source === 'tuya_cloud' || d.source === 'tuya_qr'
+    ).length;
     return {
       totalDevices: devices.length,
       controllableCount: controllable.length,
@@ -267,14 +269,15 @@ export default function App() {
     }
   };
 
-  const handleSyncTuya = async () => {
+  const handleSyncTuya = async (mode: 'auto' | 'openapi' | 'qr' = 'auto') => {
     setSyncing(true);
     try {
-      const res = await api.syncTuya(hub?.rooms[0]?.id);
+      const res = await api.syncTuya(hub?.rooms[0]?.id, mode);
       setHub(res.state);
-      showToast(`Đã đồng bộ ${res.syncedCount} thiết bị từ Tuya Cloud.`);
+      const label = res.transport === 'tuya_qr' ? 'phiên QR Tuya' : 'Tuya Cloud OpenAPI';
+      showToast(`Đã đồng bộ ${res.syncedCount} thiết bị từ ${label}.`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Đồng bộ Tuya Cloud thất bại.', 'error');
+      showToast(err instanceof Error ? err.message : 'Đồng bộ Tuya thất bại.', 'error');
     } finally {
       setSyncing(false);
     }
@@ -300,6 +303,8 @@ export default function App() {
   };
 
   const currentNavLabel = NAV_ITEMS.find((item) => item.id === view)?.label ?? 'Tổng quan';
+
+  const anyConnected = Boolean(connection?.configured || connection?.qrSession?.connected);
 
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col justify-between p-4">
@@ -352,12 +357,18 @@ export default function App() {
           className="w-full rounded-lg bg-[#F4F6F5] px-3 py-2.5 text-left transition-colors hover:bg-[#EAEFED] dark:bg-[#1B2026] dark:hover:bg-[#232A32]"
         >
           <p className="text-xs font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-            {connection?.configured ? 'Tuya Cloud đã kết nối' : 'Chưa liên kết Tuya Cloud'}
+            {connection?.qrSession?.connected && connection?.configured
+              ? 'OpenAPI + QR đã kết nối'
+              : connection?.qrSession?.connected
+                ? 'Đã liên kết qua QR'
+                : connection?.configured
+                  ? 'Tuya Cloud đã kết nối'
+                  : 'Chưa liên kết Tuya'}
           </p>
           <p className="mt-0.5 text-[11px] text-[#646E78] dark:text-[#8E98A4] tabular-nums">
-            {connection?.configured
-              ? `${stats.cloudCount} thiết bị đồng bộ · ${connection.region.toUpperCase()}`
-              : 'Nhấn để xem hướng dẫn'}
+            {anyConnected
+              ? `${stats.cloudCount} thiết bị đồng bộ`
+              : 'Nhấn để quét QR hoặc nối API'}
           </p>
         </button>
 
@@ -422,11 +433,11 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {connection?.configured && (
+            {anyConnected && (
               <button
                 type="button"
                 disabled={syncing}
-                onClick={handleSyncTuya}
+                onClick={() => handleSyncTuya('auto')}
                 className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#DCE1DF] bg-white px-3.5 py-2 text-xs font-medium text-[#171A1D] transition-colors hover:bg-[#F4F6F5] disabled:opacity-50 dark:border-[#2C333C] dark:bg-[#181B20] dark:text-[#EEF0F2] dark:hover:bg-[#22272F] whitespace-nowrap"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -491,33 +502,35 @@ export default function App() {
                 <div className="absolute inset-x-0 bottom-0 flex flex-col gap-4 p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
                   <div className="max-w-xl text-white">
                     <p className="text-xs font-medium text-white/80">
-                      {connection?.configured
-                        ? `Liên kết Tuya Cloud · ${connection.regionLabel}`
-                        : 'Không gian thiết kế mẫu · Sẵn sàng kết nối Tuya Cloud'}
+                      {connection?.qrSession?.connected && !connection?.configured
+                        ? `Liên kết qua phiên QR · ${connection.qrSession.username}`
+                        : connection?.configured
+                          ? `Liên kết Tuya Cloud · ${connection.regionLabel}`
+                          : 'Không gian thiết kế mẫu · Hỗ trợ cả quét QR và OpenAPI'}
                     </p>
                     <h2 className="mt-1.5 font-display text-2xl font-semibold leading-tight tracking-tight sm:text-3xl [text-wrap:balance]">
                       Điều khiển mọi thiết bị Tuya Smart trong một nơi
                     </h2>
                   </div>
 
-                  {!connection?.configured ? (
+                  {!anyConnected ? (
                     <button
                       type="button"
                       onClick={() => handleNavigate('connect')}
                       className="inline-flex w-fit items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-[#171A1D] transition-colors hover:bg-[#F2F4F3] whitespace-nowrap shrink-0"
                     >
                       <Cloud className="w-4 h-4 text-[#0E6B6E]" />
-                      Hướng dẫn liên kết
+                      Kết nối bằng QR
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={syncing}
-                      onClick={handleSyncTuya}
+                      onClick={() => handleSyncTuya('auto')}
                       className="inline-flex w-fit items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-[#171A1D] transition-colors hover:bg-[#F2F4F3] whitespace-nowrap shrink-0"
                     >
                       <RefreshCw className={`w-4 h-4 text-[#0E6B6E] ${syncing ? 'animate-spin' : ''}`} />
-                      Đồng bộ Tuya Cloud
+                      Đồng bộ thiết bị
                     </button>
                   )}
                 </div>
@@ -1088,6 +1101,14 @@ export default function App() {
               recentCommands={hub.recentCommands}
               syncing={syncing}
               onSync={handleSyncTuya}
+              onQrSessionChange={(qrSession) => {
+                setConnection((prev) => (prev ? { ...prev, qrSession } : prev));
+                if (qrSession.connected) {
+                  showToast('Đã đăng nhập Tuya bằng QR thành công!');
+                } else {
+                  showToast('Đã ngắt phiên đăng nhập QR.');
+                }
+              }}
               onOpenAddById={() => {
                 setAddDeviceMode('cloud');
                 setAddDeviceOpen(true);

@@ -11,6 +11,15 @@ import {
   sendTuyaDeviceCommands,
   TUYA_REGIONS,
 } from './server/tuyaClient.ts';
+import {
+  clearQrSession,
+  fetchQrDevices,
+  fetchQrDeviceStatus,
+  getQrSessionStatus,
+  pollQrLogin,
+  sendQrDeviceCommands,
+  startQrLogin,
+} from './server/tuyaQrClient.ts';
 import { createInitialHubState, loadHubState, saveHubState } from './server/store.ts';
 import type {
   AutomationRule,
@@ -182,8 +191,44 @@ function applyCommandsToLocalDevice(device: SmartDevice, commands: TuyaDpItem[])
 app.get('/api/tuya/status', (_req: Request, res: Response) => {
   res.json({
     ...getTuyaConnectionStatus(),
+    qrSession: getQrSessionStatus(),
     regions: Object.values(TUYA_REGIONS),
   });
+});
+
+app.post('/api/tuya/qr/start', async (req: Request, res: Response) => {
+  const userCode = cleanText(req.body?.userCode, 40);
+  if (!userCode) {
+    res.status(400).json({ error: 'Vui lòng nhập User Code lấy từ app Smart Life / Tuya Smart.' });
+    return;
+  }
+  try {
+    const result = await startQrLogin(userCode);
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Không thể tạo mã QR Tuya.';
+    res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/tuya/qr/poll', async (req: Request, res: Response) => {
+  const token = cleanText(req.body?.token, 128);
+  if (!token) {
+    res.status(400).json({ error: 'Thiếu mã phiên QR.' });
+    return;
+  }
+  try {
+    const result = await pollQrLogin(token);
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Lỗi kiểm tra xác nhận QR.';
+    res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/tuya/qr/disconnect', (_req: Request, res: Response) => {
+  clearQrSession();
+  res.json({ qrSession: getQrSessionStatus() });
 });
 
 app.get('/api/state', (_req: Request, res: Response) => {
@@ -199,10 +244,24 @@ app.post('/api/state/reset-demo', (_req: Request, res: Response) => {
 
 app.post('/api/tuya/sync', async (req: Request, res: Response) => {
   const conn = getTuyaConnectionStatus();
-  if (!conn.configured) {
+  const qrStatus = getQrSessionStatus();
+  const requestedMode = cleanText(req.body?.mode, 16) || 'auto';
+
+  const useQr =
+    requestedMode === 'qr'
+      ? true
+      : requestedMode === 'openapi'
+        ? false
+        : !conn.configured && qrStatus.connected;
+
+  if (useQr && !qrStatus.connected) {
+    res.status(400).json({ error: 'Chưa đăng nhập Tuya bằng User Code / QR.' });
+    return;
+  }
+  if (!useQr && !conn.configured) {
     res.status(400).json({
       error:
-        'Chưa cấu hình TUYA_ACCESS_ID và TUYA_ACCESS_SECRET trong Settings → Secrets trên máy chủ.',
+        'Chưa kết nối Tuya Cloud OpenAPI hoặc chưa đăng nhập bằng User Code / QR.',
     });
     return;
   }
@@ -214,31 +273,38 @@ app.post('/api/tuya/sync', async (req: Request, res: Response) => {
         ? req.body.defaultRoomId
         : state.rooms[0]?.id ?? 'room-living';
 
-    const cloudDevices = await fetchTuyaDevices(defaultRoomId);
+    const targetSource = useQr ? 'tuya_qr' : 'tuya_cloud';
+    const fetchedDevices = useQr
+      ? await fetchQrDevices(defaultRoomId)
+      : await fetchTuyaDevices(defaultRoomId);
+
     const existingById = new Map(state.devices.map((d) => [d.id, d]));
 
-    const mergedCloud = cloudDevices.map((cloud) => {
-      const prev = existingById.get(cloud.id);
-      if (prev && prev.source === 'tuya_cloud') {
-        return { ...cloud, roomId: prev.roomId };
+    const mergedFetched = fetchedDevices.map((item) => {
+      const prev = existingById.get(item.id);
+      if (prev && prev.source === targetSource) {
+        return { ...item, roomId: prev.roomId };
       }
-      return cloud;
+      return item;
     });
 
-    // Keep user-registered local preview devices if they don't collide with cloud IDs
-    const cloudIds = new Set(mergedCloud.map((d) => d.id));
-    const keptLocal = state.devices.filter((d) => d.source === 'local' && !cloudIds.has(d.id));
+    const fetchedIds = new Set(mergedFetched.map((d) => d.id));
+    // Keep devices from the other transport (OpenAPI <-> QR) and local preview devices without ID collision
+    const keptOthers = state.devices.filter(
+      (d) => d.source !== targetSource && !fetchedIds.has(d.id)
+    );
 
-    state.devices = [...mergedCloud, ...keptLocal];
+    state.devices = [...mergedFetched, ...keptOthers];
     state.lastSyncedAt = new Date().toISOString();
     saveHubState(state);
 
     res.json({
-      syncedCount: mergedCloud.length,
+      syncedCount: mergedFetched.length,
+      transport: targetSource,
       state,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Đồng bộ Tuya Cloud thất bại.';
+    const message = err instanceof Error ? err.message : 'Đồng bộ thiết bị Tuya thất bại.';
     res.status(502).json({ error: message });
   }
 });
@@ -439,11 +505,22 @@ app.post('/api/devices/:id/commands', async (req: Request, res: Response) => {
 
   const device = state.devices[idx];
   const conn = getTuyaConnectionStatus();
-  let transport: 'tuya_cloud' | 'local' = 'local';
+  const qrStatus = getQrSessionStatus();
+  let transport: 'tuya_cloud' | 'tuya_qr' | 'local' = 'local';
   let ok = true;
   let message = 'Đã cập nhật trạng thái thiết bị';
 
-  if (device.source === 'tuya_cloud' && conn.configured) {
+  if (device.source === 'tuya_qr' && qrStatus.connected) {
+    try {
+      await sendQrDeviceCommands(device.id, commands);
+      transport = 'tuya_qr';
+      message = 'Đã gửi lệnh qua phiên QR Tuya';
+    } catch (err) {
+      ok = false;
+      transport = 'tuya_qr';
+      message = err instanceof Error ? err.message : 'Gửi lệnh qua phiên QR Tuya thất bại.';
+    }
+  } else if (device.source === 'tuya_cloud' && conn.configured) {
     try {
       await sendTuyaDeviceCommands(device.id, commands);
       transport = 'tuya_cloud';
@@ -495,7 +572,19 @@ app.post('/api/devices/:id/refresh', async (req: Request, res: Response) => {
     return;
   }
   const device = state.devices[idx];
-  if (device.source === 'tuya_cloud' && getTuyaConnectionStatus().configured) {
+  if (device.source === 'tuya_qr' && getQrSessionStatus().connected) {
+    try {
+      const liveDps = await fetchQrDeviceStatus(device.id);
+      if (liveDps.length > 0) {
+        state.devices[idx] = applyCommandsToLocalDevice(device, liveDps);
+        saveHubState(state);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Không làm mới được trạng thái từ phiên QR.';
+      res.status(502).json({ error: message });
+      return;
+    }
+  } else if (device.source === 'tuya_cloud' && getTuyaConnectionStatus().configured) {
     try {
       const liveDps = await fetchTuyaDeviceStatus(device.id);
       state.devices[idx] = applyCommandsToLocalDevice(device, liveDps);
@@ -590,15 +679,25 @@ app.post('/api/scenes/:id/run', async (req: Request, res: Response) => {
   }
 
   const conn = getTuyaConnectionStatus();
+  const qrStatus = getQrSessionStatus();
   for (const action of scene.actions) {
     const idx = state.devices.findIndex((d) => d.id === action.deviceId);
     if (idx < 0) continue;
     const device = state.devices[idx];
     let ok = true;
-    let transport: 'tuya_cloud' | 'local' = 'local';
+    let transport: 'tuya_cloud' | 'tuya_qr' | 'local' = 'local';
     let msg = `Kịch bản "${scene.name}"`;
 
-    if (device.source === 'tuya_cloud' && conn.configured) {
+    if (device.source === 'tuya_qr' && qrStatus.connected) {
+      try {
+        await sendQrDeviceCommands(device.id, action.commands);
+        transport = 'tuya_qr';
+      } catch (err) {
+        ok = false;
+        transport = 'tuya_qr';
+        msg = err instanceof Error ? err.message : 'Lỗi gửi lệnh qua phiên QR';
+      }
+    } else if (device.source === 'tuya_cloud' && conn.configured) {
       try {
         await sendTuyaDeviceCommands(device.id, action.commands);
         transport = 'tuya_cloud';

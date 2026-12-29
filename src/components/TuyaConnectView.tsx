@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Cloud,
   Copy,
   KeyRound,
   Link2,
+  LogOut,
+  QrCode,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -12,8 +14,10 @@ import {
 import type {
   CommandLogEntry,
   TuyaConnectionStatus,
+  TuyaQrSessionStatus,
   TuyaRegionOption,
 } from '../types/smartHome';
+import { api } from '../lib/api';
 import { formatTimeRelative } from '../lib/deviceHelpers';
 
 interface TuyaConnectViewProps {
@@ -21,7 +25,8 @@ interface TuyaConnectViewProps {
   lastSyncedAt?: string;
   recentCommands: CommandLogEntry[];
   syncing: boolean;
-  onSync: () => Promise<void>;
+  onSync: (mode?: 'auto' | 'openapi' | 'qr') => Promise<void>;
+  onQrSessionChange: (qrSession: TuyaQrSessionStatus) => void;
   onOpenAddById: () => void;
   onResetDemo: () => Promise<void>;
 }
@@ -39,27 +44,260 @@ export function TuyaConnectView({
   recentCommands,
   syncing,
   onSync,
+  onQrSessionChange,
   onOpenAddById,
   onResetDemo,
 }: TuyaConnectViewProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
+  // User Code + QR Login states
+  const [userCode, setUserCode] = useState('');
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState<string | null>(null);
+  const [qrToken, setQrToken] = useState<string | null>(null);
+  const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState<number>(0);
+  const [disconnecting, setDisconnecting] = useState(false);
+
+  const pollTimerRef = useRef<number | null>(null);
+  const countdownTimerRef = useRef<number | null>(null);
+
+  const stopPolling = () => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    if (countdownTimerRef.current !== null) {
+      window.clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopPolling();
+  }, []);
+
   const handleCopy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(text);
-      setTimeout(() => setCopiedKey(null), 1600);
+      window.setTimeout(() => setCopiedKey(null), 1600);
     } catch {
       // Clipboard blocked in restricted context
     }
   };
 
+  const handleStartQr = async (e: React.FormEvent) => {
+    e.preventDefault();
+    stopPolling();
+    setQrError(null);
+    const cleaned = userCode.trim();
+    if (!cleaned) {
+      setQrError('Vui lòng nhập User Code lấy từ app Smart Life hoặc Tuya Smart.');
+      return;
+    }
+
+    setQrLoading(true);
+    try {
+      const res = await api.startQrLogin(cleaned);
+      setQrToken(res.token);
+      setQrImageUrl(res.qrImageDataUrl);
+      setQrSecondsLeft(res.expiresInSec);
+
+      countdownTimerRef.current = window.setInterval(() => {
+        setQrSecondsLeft((prev) => {
+          if (prev <= 1) {
+            stopPolling();
+            setQrToken(null);
+            setQrImageUrl(null);
+            setQrError('Mã QR đã hết hạn. Vui lòng tạo lại mã mới.');
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+
+      pollTimerRef.current = window.setInterval(async () => {
+        try {
+          const poll = await api.pollQrLogin(res.token);
+          if (poll.status === 'connected') {
+            stopPolling();
+            setQrToken(null);
+            setQrImageUrl(null);
+            setQrSecondsLeft(0);
+            onQrSessionChange(poll.qrSession);
+          } else if (poll.status === 'expired') {
+            stopPolling();
+            setQrToken(null);
+            setQrImageUrl(null);
+            setQrSecondsLeft(0);
+            setQrError(poll.message);
+          }
+        } catch {
+          // Keep polling quietly on transient network hiccups
+        }
+      }, 2500);
+    } catch (err) {
+      setQrError(err instanceof Error ? err.message : 'Không thể tạo mã QR Tuya.');
+    } finally {
+      setQrLoading(false);
+    }
+  };
+
+  const handleDisconnectQr = async () => {
+    setDisconnecting(true);
+    try {
+      stopPolling();
+      const res = await api.disconnectQr();
+      onQrSessionChange(res.qrSession);
+      setQrToken(null);
+      setQrImageUrl(null);
+      setQrError(null);
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
   const isConfigured = Boolean(connection?.configured);
+  const qrSession = connection?.qrSession;
+  const isQrConnected = Boolean(qrSession?.connected);
 
   return (
     <div className="space-y-8">
-      {/* Connection Status Surface */}
+      {/* Method 1: User Code + QR Login (No Access ID / Secret required) */}
+      <section className="rounded-xl border border-[#E6E8E7] bg-white p-6 dark:border-[#262B33] dark:bg-[#181B20]">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+          <div className="max-w-xl flex-1">
+            <div className="flex items-start gap-4">
+              <div
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
+                  isQrConnected
+                    ? 'bg-[#0E6B6E] text-white dark:bg-[#2CA5A8] dark:text-[#0E1315]'
+                    : 'bg-[#EBF3F3] text-[#0E6B6E] dark:bg-[#1B2B2C] dark:text-[#38B2AC]'
+                }`}
+              >
+                <QrCode className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
+                  Cách 1: Đăng nhập bằng User Code + Quét QR
+                </h2>
+                <p className="mt-1 text-sm text-[#646E78] dark:text-[#8E98A4]">
+                  Kết nối nhanh tài khoản <strong>Smart Life / Tuya Smart</strong> không cần tạo Cloud Project hay điền <code className="font-mono text-xs">TUYA_ACCESS_ID</code> / <code className="font-mono text-xs">TUYA_ACCESS_SECRET</code>.
+                </p>
+              </div>
+            </div>
+
+            {isQrConnected ? (
+              <div className="mt-5 space-y-4">
+                <div className="rounded-lg bg-[#F4F7F6] p-4 text-sm dark:bg-[#1E2429]">
+                  <p className="font-semibold text-[#0E6B6E] dark:text-[#38B2AC]">
+                    Đã liên kết phiên QR Tuya
+                  </p>
+                  <p className="mt-1 text-xs text-[#4C5660] dark:text-[#A4B0BC]">
+                    Tài khoản: <span className="font-medium text-[#171A1D] dark:text-[#EEF0F2]">{qrSession?.username}</span>
+                    {' · '}
+                    Máy chủ: <span className="font-mono">{qrSession?.endpointHost}</span>
+                    {' · '}
+                    Kết nối: {formatTimeRelative(qrSession?.connectedAt ?? undefined)}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={syncing}
+                    onClick={() => onSync('qr')}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#0E6B6E] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0A5558] disabled:opacity-50 dark:bg-[#2CA5A8] dark:text-[#0E1315] whitespace-nowrap"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                    {syncing ? 'Đang đồng bộ...' : 'Đồng bộ qua QR'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disconnecting}
+                    onClick={handleDisconnectQr}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#DCE1DF] bg-white px-4 py-2.5 text-sm font-medium text-[#B42318] transition-colors hover:bg-[#FEF3F2] disabled:opacity-50 dark:border-[#2C333C] dark:bg-[#14171B] dark:text-[#F97066] dark:hover:bg-[#2A1513] whitespace-nowrap"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    Ngắt phiên QR
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-5 space-y-4">
+                <ol className="space-y-1.5 text-xs leading-relaxed text-[#646E78] dark:text-[#8E98A4]">
+                  <li>1. Mở app <strong>Smart Life</strong> hoặc <strong>Tuya Smart</strong> → <strong>Của tôi</strong> → <strong>Cài đặt</strong> → <strong>Tài khoản và bảo mật</strong> → chép <strong>User Code</strong>.</li>
+                  <li>2. Dán mã vào ô bên dưới rồi nhấn <strong>Tạo mã QR</strong>.</li>
+                  <li>3. Dùng camera trong app Smart Life / Tuya Smart quét mã QR hiện ra và bấm <strong>Xác nhận đăng nhập</strong>.</li>
+                </ol>
+
+                <form onSubmit={handleStartQr} className="flex flex-col gap-2.5 sm:flex-row">
+                  <input
+                    type="text"
+                    value={userCode}
+                    onChange={(e) => setUserCode(e.target.value)}
+                    placeholder="Nhập User Code (VD: AbC12345)"
+                    className="flex-1 rounded-lg border border-[#DCE1DF] bg-white px-3.5 py-2.5 font-mono text-sm text-[#171A1D] focus:border-[#0E6B6E] focus:outline-none dark:border-[#2C333C] dark:bg-[#1C2026] dark:text-[#EEF0F2]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={qrLoading}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0E6B6E] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0A5558] disabled:opacity-50 dark:bg-[#2CA5A8] dark:text-[#0E1315] whitespace-nowrap shrink-0"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    {qrLoading ? 'Đang tạo...' : qrToken ? 'Tạo lại mã QR' : 'Tạo mã QR'}
+                  </button>
+                </form>
+
+                {qrError && (
+                  <p className="text-xs font-medium text-[#B42318] dark:text-[#F97066]">
+                    {qrError}
+                  </p>
+                )}
+
+                <p className="text-[11px] text-[#7A848E] dark:text-[#7E8995]">
+                  Lưu ý: Token phiên QR chỉ lưu tạm trong bộ nhớ máy chủ và không hiển thị ra trình duyệt. Nếu cần kết nối ổn định dài hạn, bạn vẫn có thể dùng song song Cách 2 (OpenAPI chính thức) bên dưới.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* QR Code Display Slot */}
+          {!isQrConnected && qrImageUrl && (
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-[#E6E8E7] bg-[#FBFBFA] p-5 dark:border-[#2C333C] dark:bg-[#14171B] shrink-0">
+              <img
+                src={qrImageUrl}
+                alt="Mã QR đăng nhập Smart Life / Tuya Smart"
+                className="h-52 w-52 rounded-lg bg-white p-2"
+              />
+              <div className="text-center">
+                <p className="text-xs font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
+                  Đang chờ quét trên điện thoại
+                </p>
+                <p className="mt-0.5 font-mono text-xs text-[#646E78] dark:text-[#8E98A4] tabular-nums">
+                  Hết hạn sau {qrSecondsLeft}s
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  stopPolling();
+                  setQrToken(null);
+                  setQrImageUrl(null);
+                  setQrSecondsLeft(0);
+                }}
+                className="text-xs font-medium text-[#646E78] hover:underline dark:text-[#8E98A4]"
+              >
+                Hủy mã QR
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Method 2: Official Tuya Cloud OpenAPI */}
       <section className="rounded-xl border border-[#E6E8E7] bg-white p-6 dark:border-[#262B33] dark:bg-[#181B20]">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-4">
@@ -74,17 +312,15 @@ export function TuyaConnectView({
             </div>
             <div>
               <h2 className="font-display text-lg font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-                {isConfigured
-                  ? 'Đã cấu hình Tuya Cloud trên máy chủ'
-                  : 'Chưa cấu hình khóa Tuya Cloud'}
+                Cách 2: Tuya Cloud OpenAPI {isConfigured ? '(đã cấu hình)' : '(chưa cấu hình)'}
               </h2>
               <p className="mt-1 max-w-2xl text-sm text-[#646E78] dark:text-[#8E98A4]">
                 {isConfigured
                   ? `Đang kết nối tới ${connection?.regionLabel} (${connection?.endpointHost}). Access ID: ${connection?.accessIdMasked}.`
-                  : 'Ứng dụng đã tích hợp sẵn máy chủ ký HMAC-SHA256 chuẩn Tuya OpenAPI v2.0. Hãy thiết lập các biến môi trường trong Settings → Secrets để đồng bộ trực tiếp thiết bị thật từ tài khoản Tuya Smart hoặc Smart Life.'}
+                  : 'Dùng khóa dự án riêng từ iot.tuya.com khai báo trong Settings → Secrets. Hoạt động song song và độc lập với phiên đăng nhập QR.'}
               </p>
               <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#646E78] dark:text-[#8E98A4]">
-                <span>Khu vực mặc định: {connection?.regionLabel ?? 'Đông Nam Á (Singapore)'}</span>
+                <span>Khu vực: {connection?.regionLabel ?? 'Đông Nam Á (Singapore)'}</span>
                 <span aria-hidden="true">·</span>
                 <span>Lần đồng bộ gần nhất: {formatTimeRelative(lastSyncedAt)}</span>
                 {connection?.hasUid && (
@@ -101,11 +337,11 @@ export function TuyaConnectView({
             <button
               type="button"
               disabled={!isConfigured || syncing}
-              onClick={onSync}
+              onClick={() => onSync('openapi')}
               className="inline-flex items-center gap-2 rounded-lg bg-[#0E6B6E] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0A5558] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2CA5A8] dark:text-[#0E1315] dark:hover:bg-[#38B2AC] whitespace-nowrap"
             >
               <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-              {syncing ? 'Đang đồng bộ...' : 'Đồng bộ thiết bị'}
+              {syncing ? 'Đang đồng bộ...' : 'Đồng bộ OpenAPI'}
             </button>
             <button
               type="button"
@@ -123,10 +359,10 @@ export function TuyaConnectView({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="lg:col-span-7 rounded-xl border border-[#E6E8E7] bg-white p-6 dark:border-[#262B33] dark:bg-[#181B20]">
           <h3 className="font-display text-base font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-            Quy trình liên kết tài khoản Tuya Smart
+            Hướng dẫn thiết lập OpenAPI (Cách 2)
           </h3>
           <p className="mt-1 text-sm text-[#646E78] dark:text-[#8E98A4]">
-            Thực hiện một lần trên nền tảng Tuya Developer để kết nối mọi thiết bị đang dùng trên điện thoại.
+            Thực hiện một lần trên nền tảng Tuya Developer để kết nối lâu dài và ổn định.
           </p>
 
           <ol className="mt-6 space-y-5 divide-y divide-[#F0F2F1] dark:divide-[#232830]">
@@ -139,7 +375,7 @@ export function TuyaConnectView({
               {
                 step: '02',
                 title: 'Kích hoạt bộ API điều khiển thiết bị',
-                desc: 'Trong bước Authorize API Services, bật sẵn IoT Core, Authorization Token Management và Device Status Notification để hỗ trợ đọc trạng thái và gửi lệnh.',
+                desc: 'Trong bước Authorize API Services, bật sẵn IoT Core, Authorization Token Management và Device Status Notification.',
               },
               {
                 step: '03',
@@ -149,13 +385,10 @@ export function TuyaConnectView({
               {
                 step: '04',
                 title: 'Cấu hình biến môi trường bảo mật phía máy chủ',
-                desc: 'Sao chép Access ID, Access Secret và UID (nếu muốn lọc theo tài khoản) vào phần Settings → Secrets của ứng dụng. Không bao giờ dán khóa bí mật lên trình duyệt.',
+                desc: 'Sao chép Access ID, Access Secret và UID vào phần Settings → Secrets của ứng dụng. Không bao giờ dán khóa bí mật lên trình duyệt.',
               },
             ].map((item, idx) => (
-              <li
-                key={item.step}
-                className={`flex gap-4 ${idx > 0 ? 'pt-5' : ''}`}
-              >
+              <li key={item.step} className={`flex gap-4 ${idx > 0 ? 'pt-5' : ''}`}>
                 <span className="font-mono text-sm font-medium text-[#0E6B6E] dark:text-[#38B2AC] tabular-nums shrink-0 pt-0.5">
                   {item.step}.
                 </span>
@@ -177,11 +410,11 @@ export function TuyaConnectView({
             <div className="flex items-center gap-2">
               <KeyRound className="w-4 h-4 text-[#0E6B6E] dark:text-[#38B2AC]" />
               <h3 className="font-display text-base font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-                Biến môi trường cần khai báo
+                Biến môi trường cho OpenAPI
               </h3>
             </div>
             <p className="mt-1 text-xs text-[#646E78] dark:text-[#8E98A4]">
-              Thêm các tên biến sau vào Settings → Secrets của dự án.
+              Thêm các tên biến sau vào Settings → Secrets của dự án (chỉ cần nếu dùng Cách 2).
             </p>
 
             <div className="mt-4 divide-y divide-[#F0F2F1] dark:divide-[#232830]">
@@ -214,7 +447,7 @@ export function TuyaConnectView({
             <div className="mt-4 flex items-start gap-2.5 rounded-lg bg-[#F4F7F6] p-3 text-xs text-[#4C5660] dark:bg-[#1E2329] dark:text-[#A4B0BC]">
               <ShieldCheck className="w-4 h-4 shrink-0 text-[#0E6B6E] dark:text-[#38B2AC] mt-0.5" />
               <span>
-                Mọi yêu cầu ký HMAC-SHA256 và token truy cập Tuya đều được xử lý hoàn toàn tại máy chủ backend, không lộ khóa ra trình duyệt.
+                Cả chữ ký OpenAPI HMAC-SHA256 lẫn token phiên QR đều được giữ kín hoàn toàn trên máy chủ backend.
               </span>
             </div>
           </div>
@@ -265,7 +498,7 @@ export function TuyaConnectView({
       {/* Regional Endpoints Table */}
       <section className="rounded-xl border border-[#E6E8E7] bg-white p-6 dark:border-[#262B33] dark:bg-[#181B20]">
         <h3 className="font-display text-base font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-          Danh sách máy chủ vùng Tuya Cloud
+          Danh sách máy chủ vùng Tuya Cloud (OpenAPI)
         </h3>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[540px] text-left text-sm">
@@ -320,7 +553,7 @@ export function TuyaConnectView({
               Nhật ký lệnh Tuya DP gần đây
             </h3>
             <p className="mt-0.5 text-xs text-[#646E78] dark:text-[#8E98A4]">
-              Hiển thị gói lệnh DP mới nhất được gửi khi bạn bật tắt hoặc điều chỉnh thiết bị.
+              Hiển thị gói lệnh DP mới nhất và kênh truyền (OpenAPI, QR hoặc cục bộ).
             </p>
           </div>
           <span className="text-xs text-[#646E78] dark:text-[#8E98A4] tabular-nums">
@@ -358,7 +591,11 @@ export function TuyaConnectView({
                       {entry.deviceName}
                     </td>
                     <td className="py-2.5 pr-4 text-xs text-[#646E78] dark:text-[#8E98A4] whitespace-nowrap">
-                      {entry.transport === 'tuya_cloud' ? 'Tuya Cloud' : 'Cục bộ'}
+                      {entry.transport === 'tuya_cloud'
+                        ? 'OpenAPI'
+                        : entry.transport === 'tuya_qr'
+                          ? 'Phiên QR'
+                          : 'Cục bộ'}
                     </td>
                     <td className="py-2.5 pr-4 font-mono text-xs text-[#2C333C] dark:text-[#C5CCD4]">
                       {JSON.stringify(entry.commands)}

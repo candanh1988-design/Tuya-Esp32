@@ -1,0 +1,344 @@
+name: Build Máy Tính Mũi Né 2CH (ESP32-C3 TuyaOpen .bin)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'firmware/esp32c3-tuya/**'
+      - '.github/workflows/build-esp32c3-tuya.yml'
+  workflow_dispatch:
+    inputs:
+      board_slot:
+        description: 'Chọn bo cần build (all = cả 4 bo có Secret, hoặc 1 / 2 / 3 / 4)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - 'all'
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+      relay_1_gpio:
+        description: 'Relay kênh 1 (mặc định: 0)'
+        required: false
+        default: '0'
+      relay_2_gpio:
+        description: 'Relay kênh 2 (mặc định: 1)'
+        required: false
+        default: '1'
+      relay_active_level:
+        description: 'Mức kích Relay qua MMBT2222A (1 = HIGH, 0 = LOW)'
+        required: false
+        default: '1'
+      touch_1_gpio:
+        description: 'Cảm ứng TTP223 kênh 1 (mặc định: 3)'
+        required: false
+        default: '3'
+      touch_2_gpio:
+        description: 'Cảm ứng TTP223 kênh 2 (mặc định: 4)'
+        required: false
+        default: '4'
+      touch_active_level:
+        description: 'Mức kích TTP223 khi chạm (1 = HIGH, 0 = LOW)'
+        required: false
+        default: '1'
+      led_1_gpio:
+        description: 'LED trạng thái kênh 1 (mặc định: 5)'
+        required: false
+        default: '5'
+      led_2_gpio:
+        description: 'LED trạng thái kênh 2 (mặc định: 6)'
+        required: false
+        default: '6'
+      led_active_level:
+        description: 'Mức sáng LED mặt kính (1 = HIGH, 0 = LOW)'
+        required: false
+        default: '1'
+      wifi_max_tx_dbm:
+        description: 'Giới hạn công suất phát Wi-Fi dBm (bảo vệ LNK306, mặc định: 15)'
+        required: false
+        default: '15'
+      relay_stagger_ms:
+        description: 'Độ trễ tối thiểu giữa 2 lần đóng relay ms (mặc định: 80)'
+        required: false
+        default: '80'
+
+permissions:
+  contents: read
+
+jobs:
+  build-esp32c3:
+    name: Build bo #${{ matrix.slot }} (ESP32-C3 2CH)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: ['1', '2', '3', '4']
+
+    steps:
+      - name: Kiểm tra cấu hình Secret cho bo #${{ matrix.slot }}
+        id: slot
+        env:
+          SLOT: ${{ matrix.slot }}
+          TARGET_SLOT: ${{ github.event.inputs.board_slot || 'all' }}
+          PID: ${{ secrets.TUYA_PRODUCT_ID }}
+          UUID_1: ${{ secrets.TUYA_OPENSDK_UUID_1 }}
+          KEY_1: ${{ secrets.TUYA_OPENSDK_AUTHKEY_1 }}
+          UUID_DEFAULT: ${{ secrets.TUYA_OPENSDK_UUID }}
+          KEY_DEFAULT: ${{ secrets.TUYA_OPENSDK_AUTHKEY }}
+          UUID_2: ${{ secrets.TUYA_OPENSDK_UUID_2 }}
+          KEY_2: ${{ secrets.TUYA_OPENSDK_AUTHKEY_2 }}
+          UUID_3: ${{ secrets.TUYA_OPENSDK_UUID_3 }}
+          KEY_3: ${{ secrets.TUYA_OPENSDK_AUTHKEY_3 }}
+          UUID_4: ${{ secrets.TUYA_OPENSDK_UUID_4 }}
+          KEY_4: ${{ secrets.TUYA_OPENSDK_AUTHKEY_4 }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET_SLOT" != "all" ] && [ "$TARGET_SLOT" != "$SLOT" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Bỏ qua bo #${SLOT} (đang chọn build riêng bo #${TARGET_SLOT})."
+            exit 0
+          fi
+
+          UUID_VAR="UUID_${SLOT}"
+          KEY_VAR="KEY_${SLOT}"
+          SEL_UUID="${!UUID_VAR:-}"
+          SEL_KEY="${!KEY_VAR:-}"
+
+          # Cho phép tương thích ngược: bo #1 dùng fallback TUYA_OPENSDK_UUID/AUTHKEY nếu chưa đặt bản _1
+          if [ "$SLOT" = "1" ] && [ -z "$SEL_UUID" ] && [ -z "$SEL_KEY" ]; then
+            SEL_UUID="${UUID_DEFAULT:-}"
+            SEL_KEY="${KEY_DEFAULT:-}"
+          fi
+
+          if [ -z "$SEL_UUID" ] || [ -z "$SEL_KEY" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "### Bo #${SLOT}: Bỏ qua (chưa thêm \`TUYA_OPENSDK_UUID_${SLOT}\` / \`TUYA_OPENSDK_AUTHKEY_${SLOT}\`)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Chỉ lưu hậu tố 4 ký tự cuối để phân biệt bo mà không lộ khóa
+          TAIL="${SEL_UUID: -4}"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "uuid_tail=${TAIL}" >> "$GITHUB_OUTPUT"
+          echo "Bo #${SLOT} sẵn sàng biên dịch (UUID ****${TAIL})."
+
+      - name: Tải mã nguồn dự án
+        if: steps.slot.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+
+      - name: Cài đặt công cụ biên dịch cho ESP32-C3 / TuyaOpen
+        if: steps.slot.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git curl wget flex bison gperf python3 python3-pip python3-venv \
+            cmake ninja-build ccache libffi-dev libssl-dev dfu-util \
+            libusb-1.0-0 build-essential pkg-config
+
+      - name: Tải kho mã nguồn TuyaOpen chính thức
+        if: steps.slot.outputs.enabled == 'true'
+        run: |
+          git clone --depth 1 https://github.com/tuya/TuyaOpen.git "$GITHUB_WORKSPACE/TuyaOpen"
+
+      - name: Chép driver 2 kênh thực tế & cấu hình đúng sơ đồ bo mạch
+        if: steps.slot.outputs.enabled == 'true'
+        env:
+          SLOT: ${{ matrix.slot }}
+          UUID_TAIL: ${{ steps.slot.outputs.uuid_tail }}
+          IN_R1: ${{ github.event.inputs.relay_1_gpio || '0' }}
+          IN_R2: ${{ github.event.inputs.relay_2_gpio || '1' }}
+          IN_R_ACT: ${{ github.event.inputs.relay_active_level || '1' }}
+          IN_T1: ${{ github.event.inputs.touch_1_gpio || '3' }}
+          IN_T2: ${{ github.event.inputs.touch_2_gpio || '4' }}
+          IN_T_ACT: ${{ github.event.inputs.touch_active_level || '1' }}
+          IN_L1: ${{ github.event.inputs.led_1_gpio || '5' }}
+          IN_L2: ${{ github.event.inputs.led_2_gpio || '6' }}
+          IN_L_ACT: ${{ github.event.inputs.led_active_level || '1' }}
+          IN_TX_DBM: ${{ github.event.inputs.wifi_max_tx_dbm || '15' }}
+          IN_STAGGER: ${{ github.event.inputs.relay_stagger_ms || '80' }}
+          SECRET_PID: ${{ secrets.TUYA_PRODUCT_ID }}
+          UUID_1: ${{ secrets.TUYA_OPENSDK_UUID_1 }}
+          KEY_1: ${{ secrets.TUYA_OPENSDK_AUTHKEY_1 }}
+          UUID_DEFAULT: ${{ secrets.TUYA_OPENSDK_UUID }}
+          KEY_DEFAULT: ${{ secrets.TUYA_OPENSDK_AUTHKEY }}
+          UUID_2: ${{ secrets.TUYA_OPENSDK_UUID_2 }}
+          KEY_2: ${{ secrets.TUYA_OPENSDK_AUTHKEY_2 }}
+          UUID_3: ${{ secrets.TUYA_OPENSDK_UUID_3 }}
+          KEY_3: ${{ secrets.TUYA_OPENSDK_AUTHKEY_3 }}
+          UUID_4: ${{ secrets.TUYA_OPENSDK_UUID_4 }}
+          KEY_4: ${{ secrets.TUYA_OPENSDK_AUTHKEY_4 }}
+        run: |
+          set -euo pipefail
+          UUID_VAR="UUID_${SLOT}"
+          KEY_VAR="KEY_${SLOT}"
+          export SECRET_UUID="${!UUID_VAR:-}"
+          export SECRET_AUTHKEY="${!KEY_VAR:-}"
+          if [ "$SLOT" = "1" ] && [ -z "$SECRET_UUID" ] && [ -z "$SECRET_AUTHKEY" ]; then
+            export SECRET_UUID="${UUID_DEFAULT:-}"
+            export SECRET_AUTHKEY="${KEY_DEFAULT:-}"
+          fi
+          APP_DIR="$GITHUB_WORKSPACE/TuyaOpen/apps/tuya_cloud/switch_demo"
+          FW_DIR="$GITHUB_WORKSPACE/firmware/esp32c3-tuya"
+
+          mkdir -p "$APP_DIR/include" "$APP_DIR/src"
+
+          cp "$FW_DIR/include/esp32c3_hw.h" "$APP_DIR/include/esp32c3_hw.h"
+          cp "$FW_DIR/include/esp32c3_hw.h" "$APP_DIR/src/esp32c3_hw.h"
+          cp "$FW_DIR/src/esp32c3_hw.c" "$APP_DIR/src/esp32c3_hw.c"
+
+          cp "$FW_DIR/include/tuya_config.h" "$APP_DIR/include/tuya_config.h"
+          cp "$FW_DIR/include/tuya_config.h" "$APP_DIR/src/tuya_config.h"
+
+          python3 - "$APP_DIR/include/tuya_config.h" "$APP_DIR/src/tuya_config.h" <<'PY'
+          import os, re, sys
+
+          def num(name, default, lo=0, hi=21):
+              raw = re.sub(r'[^0-9]', '', os.environ.get(name, ''))
+              val = int(raw) if raw != '' else default
+              return max(lo, min(hi, val))
+
+          r1 = num('IN_R1', 0)
+          r2 = num('IN_R2', 1)
+          r_act = 1 if os.environ.get('IN_R_ACT', '1').strip() == '1' else 0
+          t1 = num('IN_T1', 3)
+          t2 = num('IN_T2', 4)
+          t_act = 1 if os.environ.get('IN_T_ACT', '1').strip() == '1' else 0
+          l1 = num('IN_L1', 5)
+          l2 = num('IN_L2', 6)
+          l_act = 1 if os.environ.get('IN_L_ACT', '1').strip() == '1' else 0
+          tx_dbm = num('IN_TX_DBM', 15, lo=2, hi=20)
+          tx_qdbm = tx_dbm * 4
+          stagger_ms = num('IN_STAGGER', 80, lo=20, hi=500)
+
+          pid = os.environ.get('SECRET_PID', '').strip()
+          uuid = os.environ.get('SECRET_UUID', '').strip()
+          authkey = os.environ.get('SECRET_AUTHKEY', '').strip()
+
+          def set_define(src, name, value, is_string=True):
+              formatted = f'"{value}"' if is_string else str(value)
+              pattern = rf'(#define\s+{re.escape(name)}\s+).*'
+              if re.search(pattern, src):
+                  return re.sub(pattern, rf'\1{formatted}', src, count=1)
+              return src.replace('#endif', f'#define {name} {formatted}\n\n#endif', 1)
+
+          for path in sys.argv[1:]:
+              with open(path, 'r', encoding='utf-8') as f:
+                  text = f.read()
+
+              if pid:
+                  text = set_define(text, 'TUYA_PRODUCT_ID', pid, True)
+              if uuid:
+                  text = set_define(text, 'TUYA_OPENSDK_UUID', uuid, True)
+              if authkey:
+                  text = set_define(text, 'TUYA_OPENSDK_AUTHKEY', authkey, True)
+
+              text = set_define(text, 'PIN_RELAY_1', r1, False)
+              text = set_define(text, 'PIN_RELAY_2', r2, False)
+              text = set_define(text, 'RELAY_ACTIVE_LEVEL', r_act, False)
+              text = set_define(text, 'ENABLE_RELAY_2', 1, False)
+              text = set_define(text, 'PIN_TOUCH_1', t1, False)
+              text = set_define(text, 'PIN_TOUCH_2', t2, False)
+              text = set_define(text, 'TOUCH_ACTIVE_LEVEL', t_act, False)
+              text = set_define(text, 'PIN_LED_1', l1, False)
+              text = set_define(text, 'PIN_LED_2', l2, False)
+              text = set_define(text, 'LED_ACTIVE_LEVEL', l_act, False)
+              text = set_define(text, 'WIFI_MAX_TX_POWER_DBM', tx_dbm, False)
+              text = set_define(text, 'WIFI_MAX_TX_POWER_QDBM', tx_qdbm, False)
+              text = set_define(text, 'RELAY_STAGGER_MS', stagger_ms, False)
+
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(text)
+
+          summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
+          slot = os.environ.get('SLOT', '1')
+          uuid_tail = os.environ.get('UUID_TAIL', '****')
+          if summary_path:
+              with open(summary_path, 'a', encoding='utf-8') as sf:
+                  sf.write(f"### Bo #{slot} — Máy Tính Mũi Né 2CH (UUID ****{uuid_tail})\n")
+                  sf.write("| Chức năng | Kênh 1 | Kênh 2 | Mức kích |\n")
+                  sf.write("| :--- | :--- | :--- | :--- |\n")
+                  sf.write(f"| Relay (MMBT2222A) | GPIO{r1} | GPIO{r2} | {'HIGH' if r_act else 'LOW'} |\n")
+                  sf.write(f"| Cảm ứng TTP223 | GPIO{t1} | GPIO{t2} | {'HIGH' if t_act else 'LOW'} |\n")
+                  sf.write(f"| LED trạng thái | GPIO{l1} | GPIO{l2} | {'HIGH' if l_act else 'LOW'} |\n")
+                  sf.write(f"\n- **Giới hạn Wi-Fi TX power:** `{tx_dbm} dBm` (ESP-IDF `{tx_qdbm}`)\n")
+                  sf.write(f"- **Độ trễ lệch pha 2 relay:** `{stagger_ms} ms`\n")
+                  sf.write("- **Chống nhiễu cảm ứng:** debounce `80 ms` + khóa đọc `120 ms` sau khi đổi LED/relay\n")
+                  sf.write("- **Reset ghép nối:** nhấn giữ `Touch 1` hoặc `BOOT (GPIO9)` 5 giây\n")
+                  sf.write("- **An toàn:** luôn rút module ESP32-C3 SuperMini khỏi bo 220V trước khi cắm USB nạp code!\n")
+          PY
+
+          python3 "$FW_DIR/patch_switch_demo.py" "$APP_DIR"
+
+      - name: Chọn cấu hình ESP32-C3, giới hạn PHY Wi-Fi TX và biên dịch (.bin)
+        if: steps.slot.outputs.enabled == 'true'
+        env:
+          IN_TX_DBM: ${{ github.event.inputs.wifi_max_tx_dbm || '15' }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/TuyaOpen"
+          source ./export.sh
+
+          APP_DIR="$GITHUB_WORKSPACE/TuyaOpen/apps/tuya_cloud/switch_demo"
+          cd "$APP_DIR"
+
+          CFG_FILE="$(find "$APP_DIR" "$GITHUB_WORKSPACE/TuyaOpen/boards/ESP32" -maxdepth 3 -name 'ESP32-C3.config' 2>/dev/null | head -n 1 || true)"
+          if [ -n "$CFG_FILE" ]; then
+            echo "Dùng cấu hình: $CFG_FILE"
+            cp "$CFG_FILE" "$APP_DIR/app_default.config"
+          else
+            tos.py config choice -s ESP32-C3.config || true
+          fi
+
+          TX_DBM="$(echo "$IN_TX_DBM" | tr -cd '0-9')"
+          TX_DBM="${TX_DBM:-15}"
+          if [ -f "$APP_DIR/app_default.config" ]; then
+            echo "" >> "$APP_DIR/app_default.config"
+            echo "CONFIG_ESP_PHY_MAX_WIFI_TX_POWER=${TX_DBM}" >> "$APP_DIR/app_default.config"
+          fi
+
+          tos.py build
+
+      - name: Gom file firmware (.bin) đầu ra
+        if: steps.slot.outputs.enabled == 'true'
+        env:
+          SLOT: ${{ matrix.slot }}
+          UUID_TAIL: ${{ steps.slot.outputs.uuid_tail }}
+          PID_LABEL: ${{ secrets.TUYA_PRODUCT_ID }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="$GITHUB_WORKSPACE/dist-firmware"
+          mkdir -p "$OUT_DIR"
+
+          APP_DIR="$GITHUB_WORKSPACE/TuyaOpen/apps/tuya_cloud/switch_demo"
+          find "$APP_DIR/.build" "$APP_DIR/build" "$GITHUB_WORKSPACE/TuyaOpen/build" \
+            -type f -name '*.bin' 2>/dev/null | while read -r binfile; do
+              cp "$binfile" "$OUT_DIR/$(basename "$binfile")"
+            done
+
+          cp "$GITHUB_WORKSPACE/firmware/esp32c3-tuya/flash_esp32c3.sh" "$OUT_DIR/"
+          cat > "$OUT_DIR/BUILD_INFO.txt" <<INFO
+          Bo mạch: Máy Tính Mũi Né 2CH (ESP32-C3 SuperMini) — Bo #${SLOT}
+          UUID (4 ký tự cuối): ****${UUID_TAIL}
+          Product ID đã cấu hình: ${PID_LABEL:+có (từ Secret TUYA_PRODUCT_ID)}
+          Lưu ý: luôn rút ESP32-C3 SuperMini khỏi bo 220V trước khi cắm USB nạp file .bin.
+          INFO
+          ls -lh "$OUT_DIR"
+
+          BIN_COUNT="$(find "$OUT_DIR" -maxdepth 1 -name '*.bin' | wc -l)"
+          if [ "$BIN_COUNT" -eq 0 ]; then
+            echo "Không tìm thấy file .bin nào sau khi build."
+            exit 1
+          fi
+
+      - name: Tải lên file .bin (Artifact)
+        if: steps.slot.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32c3-supermini-2ch-bo-${{ matrix.slot }}-bin
+          path: dist-firmware/
+          retention-days: 30

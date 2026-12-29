@@ -99,7 +99,11 @@ export function DeviceCard({
           <span className="truncate">{roomName}</span>
           <span aria-hidden="true">·</span>
           <span className="shrink-0">
-            {device.source === 'tuya_cloud' ? 'Tuya Cloud' : 'Mẫu'}
+            {device.source === 'tuya_cloud'
+              ? 'Tuya Cloud'
+              : device.source === 'tuya_qr'
+                ? 'Tuya QR'
+                : 'Mẫu'}
           </span>
         </div>
 

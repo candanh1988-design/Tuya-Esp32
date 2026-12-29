@@ -178,8 +178,12 @@ export function DeviceControlDrawer({
                 {formatDeviceSummary(device)}
               </p>
               <p className="mt-1 text-xs text-[#646E78] dark:text-[#8E98A4]">
-                {device.source === 'tuya_cloud' ? 'Liên kết Tuya Cloud' : 'Thiết bị cục bộ (mẫu)'} ·{' '}
-                {formatTimeRelative(device.updatedAt)}
+                {device.source === 'tuya_cloud'
+                  ? 'Liên kết Tuya Cloud'
+                  : device.source === 'tuya_qr'
+                    ? 'Liên kết phiên QR Tuya'
+                    : 'Thiết bị cục bộ (mẫu)'}{' '}
+                · {formatTimeRelative(device.updatedAt)}
               </p>
             </div>
 

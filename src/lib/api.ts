@@ -4,6 +4,7 @@ import type {
   SmartDevice,
   TuyaConnectionStatus,
   TuyaDpItem,
+  TuyaQrSessionStatus,
   TuyaRegionOption,
 } from '../types/smartHome';
 
@@ -28,10 +29,39 @@ export const api = {
 
   getState: () => requestJson<HubState>('/api/state'),
 
-  syncTuya: (defaultRoomId?: string) =>
-    requestJson<{ syncedCount: number; state: HubState }>('/api/tuya/sync', {
+  syncTuya: (defaultRoomId?: string, mode: 'auto' | 'openapi' | 'qr' = 'auto') =>
+    requestJson<{ syncedCount: number; transport: 'tuya_cloud' | 'tuya_qr'; state: HubState }>(
+      '/api/tuya/sync',
+      {
+        method: 'POST',
+        body: JSON.stringify({ defaultRoomId, mode }),
+      }
+    ),
+
+  startQrLogin: (userCode: string) =>
+    requestJson<{
+      token: string;
+      qrUri: string;
+      qrImageDataUrl: string;
+      expiresInSec: number;
+    }>('/api/tuya/qr/start', {
       method: 'POST',
-      body: JSON.stringify({ defaultRoomId }),
+      body: JSON.stringify({ userCode }),
+    }),
+
+  pollQrLogin: (token: string) =>
+    requestJson<
+      | { status: 'pending' }
+      | { status: 'expired'; message: string }
+      | { status: 'connected'; qrSession: TuyaQrSessionStatus }
+    >('/api/tuya/qr/poll', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+
+  disconnectQr: () =>
+    requestJson<{ qrSession: TuyaQrSessionStatus }>('/api/tuya/qr/disconnect', {
+      method: 'POST',
     }),
 
   resetDemoState: () =>

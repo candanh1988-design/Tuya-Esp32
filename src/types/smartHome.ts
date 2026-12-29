@@ -9,7 +9,7 @@ export type DeviceCategory =
   | 'camera'
   | 'lock';
 
-export type DeviceSource = 'tuya_cloud' | 'local';
+export type DeviceSource = 'tuya_cloud' | 'tuya_qr' | 'local';
 
 export interface TuyaDpItem {
   code: string;
@@ -106,7 +106,7 @@ export interface CommandLogEntry {
   deviceId: string;
   deviceName: string;
   commands: TuyaDpItem[];
-  transport: 'tuya_cloud' | 'local';
+  transport: 'tuya_cloud' | 'tuya_qr' | 'local';
   timestamp: string;
   ok: boolean;
   message: string;
@@ -122,6 +122,14 @@ export interface HubState {
   lastSyncedAt?: string;
 }
 
+export interface TuyaQrSessionStatus {
+  connected: boolean;
+  username: string | null;
+  endpointHost: string | null;
+  connectedAt: string | null;
+  expiresAtMs: number | null;
+}
+
 export interface TuyaConnectionStatus {
   configured: boolean;
   region: string;
@@ -129,6 +137,7 @@ export interface TuyaConnectionStatus {
   hasUid: boolean;
   endpointHost: string;
   accessIdMasked: string | null;
+  qrSession: TuyaQrSessionStatus;
 }
 
 export interface TuyaRegionOption {

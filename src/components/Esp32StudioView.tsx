@@ -40,6 +40,28 @@ interface Esp32Template {
 
 const TEMPLATES: Esp32Template[] = [
   {
+    id: 'touch-2ch-supermini',
+    label: 'Máy Tính Mũi Né 2CH (ESP32-C3 SuperMini)',
+    category: 'switch',
+    tuyaCat: 'kg',
+    productName: 'Máy Tính Mũi Né 2CH',
+    dpSummary: 'switch_1, switch_2 (Boolean)',
+    dpTable: [
+      { dpId: 1, code: 'switch_1', type: 'bool', desc: 'Bật / tắt relay kênh 1 (GPIO0)' },
+      { dpId: 2, code: 'switch_2', type: 'bool', desc: 'Bật / tắt relay kênh 2 (GPIO1)' },
+    ],
+    defaultPins: [
+      { key: 'RELAY_1', role: 'Relay kênh 1 (SRD-05VDC)', gpio: 0, note: 'MMBT2222A, Active HIGH · lệch 80ms' },
+      { key: 'RELAY_2', role: 'Relay kênh 2 (SRD-05VDC)', gpio: 1, note: 'MMBT2222A, Active HIGH · lệch 80ms' },
+      { key: 'TOUCH_1', role: 'Cảm ứng TTP223 kênh 1', gpio: 3, note: 'Debounce 80ms · khóa nhiễu LED 120ms · giữ 5s reset' },
+      { key: 'TOUCH_2', role: 'Cảm ứng TTP223 kênh 2', gpio: 4, note: 'Debounce 80ms · khóa nhiễu LED 120ms' },
+      { key: 'LED_1', role: 'LED trạng thái kênh 1', gpio: 5, note: 'Tâm vòng cảm ứng (3V3)' },
+      { key: 'LED_2', role: 'LED trạng thái kênh 2', gpio: 6, note: 'Tâm vòng cảm ứng (3V3)' },
+      { key: 'LED_ONBOARD', role: 'LED onboard SuperMini', gpio: 8, note: 'Active LOW · báo mạng khi test bàn' },
+      { key: 'BTN_RESET', role: 'Nút BOOT dự phòng', gpio: 9, note: 'Active LOW · giữ 5s reset' },
+    ],
+  },
+  {
     id: 'relay-1ch',
     label: 'Công tắc / Relay 1 kênh',
     category: 'switch',
@@ -52,24 +74,6 @@ const TEMPLATES: Esp32Template[] = [
     defaultPins: [
       { key: 'RELAY_1', role: 'Ngõ ra Relay 1', gpio: 4, note: 'Active HIGH qua module opto' },
       { key: 'LED_STATUS', role: 'LED báo trạng thái Wi-Fi', gpio: 8, note: 'LED onboard trên nhiều mạch C3' },
-      { key: 'BTN_RESET', role: 'Nút BOOT / Ghép nối', gpio: 9, note: 'Nhấn giữ 5s để reset mạng' },
-    ],
-  },
-  {
-    id: 'relay-2ch',
-    label: 'Công tắc / Relay 2 kênh',
-    category: 'switch',
-    tuyaCat: 'kg',
-    productName: 'ESP32-C3 Relay 2CH',
-    dpSummary: 'switch_1, switch_2 (Boolean)',
-    dpTable: [
-      { dpId: 1, code: 'switch_1', type: 'bool', desc: 'Bật / tắt relay kênh 1' },
-      { dpId: 2, code: 'switch_2', type: 'bool', desc: 'Bật / tắt relay kênh 2' },
-    ],
-    defaultPins: [
-      { key: 'RELAY_1', role: 'Ngõ ra Relay 1', gpio: 4, note: 'Active HIGH' },
-      { key: 'RELAY_2', role: 'Ngõ ra Relay 2', gpio: 5, note: 'Active HIGH' },
-      { key: 'LED_STATUS', role: 'LED báo trạng thái Wi-Fi', gpio: 8, note: 'LED onboard' },
       { key: 'BTN_RESET', role: 'Nút BOOT / Ghép nối', gpio: 9, note: 'Nhấn giữ 5s để reset mạng' },
     ],
   },
@@ -155,7 +159,7 @@ type CodeTab = 'config' | 'main' | 'commands';
 
 export function Esp32StudioView({ rooms, onRegisterDevice }: Esp32StudioViewProps) {
   const [templateId, setTemplateId] = useState<string>(TEMPLATES[0].id);
-  const [deviceName, setDeviceName] = useState<string>('Công tắc ESP32-C3');
+  const [deviceName, setDeviceName] = useState<string>('Máy Tính Mũi Né 2CH');
   const [roomId, setRoomId] = useState<string>(rooms[0]?.id ?? '');
   const [productId, setProductId] = useState<string>('xxxxxxxxxxxxxxxx');
   const [serialPort, setSerialPort] = useState<string>('/dev/ttyUSB0');

@@ -6,3 +6,5 @@ coverage/
 *.log
 .env*
 !.env.example
+firmware/esp32c3-tuya/include/tuya_secrets.local.h
+
