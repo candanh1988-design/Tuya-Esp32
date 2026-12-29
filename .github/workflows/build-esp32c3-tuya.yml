@@ -281,7 +281,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/TuyaOpen"
+          set +u
           source ./export.sh
+          set -u
 
           APP_DIR="$GITHUB_WORKSPACE/TuyaOpen/apps/tuya_cloud/switch_demo"
           cd "$APP_DIR"
@@ -291,7 +293,7 @@ jobs:
             echo "Dùng cấu hình: $CFG_FILE"
             cp "$CFG_FILE" "$APP_DIR/app_default.config"
           else
-            tos.py config choice -s ESP32-C3.config || true
+            tos.py config choice -c ESP32-C3.config || true
           fi
 
           TX_DBM="$(echo "$IN_TX_DBM" | tr -cd '0-9')"

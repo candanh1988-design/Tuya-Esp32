@@ -91,10 +91,10 @@ static void esp32c3_on_reset(void)
         if ev_pat.search(src):
             src = ev_pat.sub(rf'\1\n        esp32c3_hw_set_net_state({net_state});', src, count=1)
 
-    # Nối lệnh DP receive (cả OBJ và cJSON) vào 2 relay với cơ chế trễ lệch pha 80 ms
+    # Nối lệnh DP receive (cả OBJ và cJSON, có hoặc không có ngoặc nhọn sau case) vào 2 relay
     patched_dp = False
     if "TUYA_EVENT_DP_RECEIVE_OBJ" in src:
-        dp_pat = re.compile(r'(case\s+TUYA_EVENT_DP_RECEIVE_OBJ\s*:[^{]*\{)')
+        dp_pat = re.compile(r'(case\s+TUYA_EVENT_DP_RECEIVE_OBJ\s*:\s*\{?)')
         if dp_pat.search(src):
             dp_hook = """
         {
@@ -112,11 +112,11 @@ static void esp32c3_on_reset(void)
                 }
             }
         }"""
-            src = dp_pat.sub(rf'\1{dp_hook}', src, count=1)
+            src = dp_pat.sub(lambda m: m.group(1) + dp_hook, src, count=1)
             patched_dp = True
 
-    if not patched_dp and "cJSON_GetObjectItem" in src:
-        cjson_ev_pat = re.compile(r'(case\s+TUYA_EVENT_DP_RECEIVE_CJSON\s*:[^{]*\{)')
+    if not patched_dp and "TUYA_EVENT_DP_RECEIVE_CJSON" in src and "cJSON" in src:
+        cjson_ev_pat = re.compile(r'(case\s+TUYA_EVENT_DP_RECEIVE_CJSON\s*:\s*\{?)')
         if cjson_ev_pat.search(src):
             cjson_hook = """
         {
@@ -133,7 +133,7 @@ static void esp32c3_on_reset(void)
 #endif
             }
         }"""
-            src = cjson_ev_pat.sub(rf'\1{cjson_hook}', src, count=1)
+            src = cjson_ev_pat.sub(lambda m: m.group(1) + cjson_hook, src, count=1)
             patched_dp = True
 
     if not patched_dp:
