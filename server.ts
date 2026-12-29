@@ -1,0 +1,730 @@
+import 'dotenv/config';
+import express, { type Request, type Response } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createServer as createViteServer } from 'vite';
+import {
+  fetchTuyaDeviceById,
+  fetchTuyaDeviceStatus,
+  fetchTuyaDevices,
+  getTuyaConnectionStatus,
+  sendTuyaDeviceCommands,
+  TUYA_REGIONS,
+} from './server/tuyaClient.ts';
+import { createInitialHubState, loadHubState, saveHubState } from './server/store.ts';
+import type {
+  AutomationRule,
+  DeviceCategory,
+  Room,
+  SmartDevice,
+  SmartScene,
+  TuyaDpItem,
+} from './src/types/smartHome.ts';
+
+const PORT = Number(process.env.PORT) || 3000;
+const app = express();
+
+app.disable('x-powered-by');
+app.use(express.json({ limit: '128kb' }));
+
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{2,64}$/;
+const SAFE_DP_CODE_REGEX = /^[a-zA-Z0-9_]{1,48}$/;
+const ALLOWED_CATEGORIES: DeviceCategory[] = [
+  'light',
+  'switch',
+  'plug',
+  'climate',
+  'fan',
+  'curtain',
+  'sensor',
+  'camera',
+  'lock',
+];
+
+function isValidDpValue(value: unknown): value is TuyaDpItem['value'] {
+  if (typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'string') return value.length <= 256;
+  if (value && typeof value === 'object' && !Array.isArray(value)) return true;
+  return false;
+}
+
+function validateCommands(input: unknown): TuyaDpItem[] | null {
+  if (!Array.isArray(input) || input.length === 0 || input.length > 10) {
+    return null;
+  }
+  const result: TuyaDpItem[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== 'object') return null;
+    const code = (item as { code?: unknown }).code;
+    const value = (item as { value?: unknown }).value;
+    if (typeof code !== 'string' || !SAFE_DP_CODE_REGEX.test(code)) return null;
+    if (!isValidDpValue(value)) return null;
+    result.push({ code, value });
+  }
+  return result;
+}
+
+function cleanText(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLen);
+}
+
+function applyCommandsToLocalDevice(device: SmartDevice, commands: TuyaDpItem[]): SmartDevice {
+  const nextDps = [...device.dps];
+  const updated: SmartDevice = { ...device, updatedAt: new Date().toISOString() };
+
+  for (const cmd of commands) {
+    const idx = nextDps.findIndex((dp) => dp.code === cmd.code);
+    if (idx >= 0) {
+      nextDps[idx] = cmd;
+    } else {
+      nextDps.push(cmd);
+    }
+
+    switch (cmd.code) {
+      case 'switch_led':
+      case 'switch':
+      case 'switch_1':
+      case 'Power':
+        if (typeof cmd.value === 'boolean') {
+          updated.isOn = cmd.value;
+          if (!cmd.value && (updated.category === 'fan' || updated.category === 'plug' || updated.category === 'switch' || updated.category === 'light' || updated.category === 'climate')) {
+            updated.powerWatts = 0;
+          } else if (cmd.value && updated.category === 'light') {
+            updated.powerWatts = Number((((updated.brightness ?? 80) / 100) * 18).toFixed(1));
+          } else if (cmd.value && updated.category === 'climate') {
+            updated.powerWatts = 620;
+          } else if (cmd.value && updated.category === 'fan') {
+            updated.powerWatts = (updated.fanSpeed ?? 2) * 16;
+          } else if (cmd.value && updated.category === 'plug') {
+            updated.powerWatts = 850;
+          } else if (cmd.value && updated.category === 'switch') {
+            updated.powerWatts = 45;
+          }
+        }
+        break;
+      case 'bright_value_v2':
+      case 'bright_value':
+        if (typeof cmd.value === 'number') {
+          const pct = cmd.value > 100 ? Math.round((cmd.value / 1000) * 100) : Math.round(cmd.value);
+          updated.brightness = Math.min(100, Math.max(10, pct));
+          if (updated.isOn) {
+            updated.powerWatts = Number(((updated.brightness / 100) * 20).toFixed(1));
+          }
+        }
+        break;
+      case 'temp_value_v2':
+      case 'temp_value':
+        if (typeof cmd.value === 'number') {
+          if (cmd.value > 1000) {
+            updated.colorTempK = Math.min(6500, Math.max(2700, Math.round(cmd.value)));
+          } else {
+            updated.colorTempK = Math.round(2700 + (Math.min(1000, Math.max(0, cmd.value)) / 1000) * 3800);
+          }
+        }
+        break;
+      case 'temp_set':
+        if (typeof cmd.value === 'number') {
+          updated.targetTemp = Math.min(32, Math.max(16, cmd.value));
+        }
+        break;
+      case 'mode':
+        if (typeof cmd.value === 'string' && ['cool', 'dry', 'fan', 'auto'].includes(cmd.value)) {
+          updated.climateMode = cmd.value as SmartDevice['climateMode'];
+        }
+        break;
+      case 'fan_speed_enum':
+      case 'fan_speed':
+        {
+          const speed = Number(cmd.value);
+          if (Number.isFinite(speed)) {
+            updated.fanSpeed = Math.min(4, Math.max(1, Math.round(speed)));
+            if (updated.isOn) {
+              updated.powerWatts = updated.fanSpeed * 16;
+            }
+          }
+        }
+        break;
+      case 'percent_control':
+      case 'percent_state':
+        if (typeof cmd.value === 'number') {
+          updated.position = Math.min(100, Math.max(0, Math.round(cmd.value)));
+          updated.isOn = updated.position > 0;
+        }
+        break;
+      case 'control':
+        if (cmd.value === 'open') {
+          updated.position = 100;
+          updated.isOn = true;
+        } else if (cmd.value === 'close') {
+          updated.position = 0;
+          updated.isOn = false;
+        }
+        break;
+      case 'lock_motor_state':
+        if (typeof cmd.value === 'boolean') {
+          updated.locked = cmd.value;
+          updated.isOn = !cmd.value;
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  updated.dps = nextDps;
+  return updated;
+}
+
+// --- API Routes ---
+
+app.get('/api/tuya/status', (_req: Request, res: Response) => {
+  res.json({
+    ...getTuyaConnectionStatus(),
+    regions: Object.values(TUYA_REGIONS),
+  });
+});
+
+app.get('/api/state', (_req: Request, res: Response) => {
+  const state = loadHubState();
+  res.json(state);
+});
+
+app.post('/api/state/reset-demo', (_req: Request, res: Response) => {
+  const initial = createInitialHubState();
+  saveHubState(initial);
+  res.json(initial);
+});
+
+app.post('/api/tuya/sync', async (req: Request, res: Response) => {
+  const conn = getTuyaConnectionStatus();
+  if (!conn.configured) {
+    res.status(400).json({
+      error:
+        'Chưa cấu hình TUYA_ACCESS_ID và TUYA_ACCESS_SECRET trong Settings → Secrets trên máy chủ.',
+    });
+    return;
+  }
+
+  try {
+    const state = loadHubState();
+    const defaultRoomId =
+      typeof req.body?.defaultRoomId === 'string' && state.rooms.some((r) => r.id === req.body.defaultRoomId)
+        ? req.body.defaultRoomId
+        : state.rooms[0]?.id ?? 'room-living';
+
+    const cloudDevices = await fetchTuyaDevices(defaultRoomId);
+    const existingById = new Map(state.devices.map((d) => [d.id, d]));
+
+    const mergedCloud = cloudDevices.map((cloud) => {
+      const prev = existingById.get(cloud.id);
+      if (prev && prev.source === 'tuya_cloud') {
+        return { ...cloud, roomId: prev.roomId };
+      }
+      return cloud;
+    });
+
+    // Keep user-registered local preview devices if they don't collide with cloud IDs
+    const cloudIds = new Set(mergedCloud.map((d) => d.id));
+    const keptLocal = state.devices.filter((d) => d.source === 'local' && !cloudIds.has(d.id));
+
+    state.devices = [...mergedCloud, ...keptLocal];
+    state.lastSyncedAt = new Date().toISOString();
+    saveHubState(state);
+
+    res.json({
+      syncedCount: mergedCloud.length,
+      state,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Đồng bộ Tuya Cloud thất bại.';
+    res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/devices', async (req: Request, res: Response) => {
+  const name = cleanText(req.body?.name, 80);
+  const roomId = cleanText(req.body?.roomId, 64);
+  const category = req.body?.category as DeviceCategory;
+  const tuyaDeviceId = cleanText(req.body?.tuyaDeviceId, 64);
+  const productName = cleanText(req.body?.productName, 80) || 'Thiết bị Tuya Smart';
+  const connectCloud = Boolean(req.body?.connectCloud);
+
+  const state = loadHubState();
+  if (!state.rooms.some((r) => r.id === roomId)) {
+    res.status(400).json({ error: 'Phòng được chọn không tồn tại.' });
+    return;
+  }
+
+  // Real Tuya Cloud lookup by Device ID
+  if (connectCloud && tuyaDeviceId) {
+    if (!SAFE_ID_REGEX.test(tuyaDeviceId)) {
+      res.status(400).json({ error: 'Device ID không hợp lệ.' });
+      return;
+    }
+    const conn = getTuyaConnectionStatus();
+    if (!conn.configured) {
+      res.status(400).json({
+        error: 'Chưa cấu hình TUYA_ACCESS_ID và TUYA_ACCESS_SECRET trên máy chủ.',
+      });
+      return;
+    }
+    try {
+      const cloudDevice = await fetchTuyaDeviceById(tuyaDeviceId, roomId);
+      if (name) cloudDevice.name = name;
+      const idx = state.devices.findIndex((d) => d.id === cloudDevice.id);
+      if (idx >= 0) {
+        state.devices[idx] = cloudDevice;
+      } else {
+        state.devices.unshift(cloudDevice);
+      }
+      saveHubState(state);
+      res.status(201).json({ device: cloudDevice, state });
+      return;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Không tìm thấy thiết bị trên Tuya Cloud.';
+      res.status(502).json({ error: message });
+      return;
+    }
+  }
+
+  if (!name) {
+    res.status(400).json({ error: 'Vui lòng nhập tên thiết bị.' });
+    return;
+  }
+  if (!ALLOWED_CATEGORIES.includes(category)) {
+    res.status(400).json({ error: 'Loại thiết bị không hợp lệ.' });
+    return;
+  }
+
+  const tuyaCatMap: Record<DeviceCategory, string> = {
+    light: 'dj',
+    switch: 'kg',
+    plug: 'cz',
+    climate: 'kt',
+    fan: 'fs',
+    curtain: 'cl',
+    sensor: 'wsdcg',
+    camera: 'sp',
+    lock: 'ms',
+  };
+
+  const defaultDpsMap: Record<DeviceCategory, TuyaDpItem[]> = {
+    light: [
+      { code: 'switch_led', value: false },
+      { code: 'bright_value_v2', value: 800 },
+      { code: 'temp_value_v2', value: 350 },
+    ],
+    switch: [{ code: 'switch_1', value: false }],
+    plug: [
+      { code: 'switch_1', value: false },
+      { code: 'cur_power', value: 0 },
+    ],
+    climate: [
+      { code: 'switch', value: false },
+      { code: 'temp_set', value: 24 },
+      { code: 'mode', value: 'cool' },
+    ],
+    fan: [
+      { code: 'switch', value: false },
+      { code: 'fan_speed_enum', value: '2' },
+    ],
+    curtain: [
+      { code: 'control', value: 'close' },
+      { code: 'percent_control', value: 0 },
+    ],
+    sensor: [
+      { code: 'va_temperature', value: 260 },
+      { code: 'va_humidity', value: 60 },
+      { code: 'battery_percentage', value: 100 },
+    ],
+    camera: [{ code: 'basic_indicator', value: true }],
+    lock: [{ code: 'lock_motor_state', value: true }],
+  };
+
+  const id =
+    tuyaDeviceId && SAFE_ID_REGEX.test(tuyaDeviceId)
+      ? tuyaDeviceId
+      : `tuya-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const newDevice: SmartDevice = {
+    id,
+    name,
+    roomId,
+    category,
+    tuyaCategory: tuyaCatMap[category],
+    productName,
+    online: true,
+    isOn: category === 'sensor' || category === 'camera',
+    source: 'local',
+    brightness: category === 'light' ? 80 : undefined,
+    colorTempK: category === 'light' ? 4000 : undefined,
+    colorHex: category === 'light' ? '#FFE9C6' : undefined,
+    targetTemp: category === 'climate' ? 24 : undefined,
+    currentTemp: category === 'climate' || category === 'sensor' ? 26.0 : undefined,
+    humidity: category === 'climate' || category === 'sensor' ? 60 : undefined,
+    climateMode: category === 'climate' ? 'cool' : undefined,
+    fanSpeed: category === 'fan' ? 2 : undefined,
+    position: category === 'curtain' ? 0 : undefined,
+    locked: category === 'lock' ? true : undefined,
+    battery: category === 'sensor' || category === 'lock' ? 100 : undefined,
+    powerWatts: 0,
+    dps: defaultDpsMap[category],
+    updatedAt: new Date().toISOString(),
+  };
+
+  state.devices.unshift(newDevice);
+  saveHubState(state);
+  res.status(201).json({ device: newDevice, state });
+});
+
+app.patch('/api/devices/:id', (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  if (!SAFE_ID_REGEX.test(id)) {
+    res.status(400).json({ error: 'Mã thiết bị không hợp lệ.' });
+    return;
+  }
+  const state = loadHubState();
+  const idx = state.devices.findIndex((d) => d.id === id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'Không tìm thấy thiết bị.' });
+    return;
+  }
+
+  const nextName = req.body?.name !== undefined ? cleanText(req.body.name, 80) : undefined;
+  const nextRoomId = req.body?.roomId !== undefined ? cleanText(req.body.roomId, 64) : undefined;
+
+  if (nextName !== undefined && nextName.length > 0) {
+    state.devices[idx].name = nextName;
+  }
+  if (nextRoomId !== undefined && state.rooms.some((r) => r.id === nextRoomId)) {
+    state.devices[idx].roomId = nextRoomId;
+  }
+  state.devices[idx].updatedAt = new Date().toISOString();
+  saveHubState(state);
+  res.json({ device: state.devices[idx], state });
+});
+
+app.delete('/api/devices/:id', (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  if (!SAFE_ID_REGEX.test(id)) {
+    res.status(400).json({ error: 'Mã thiết bị không hợp lệ.' });
+    return;
+  }
+  const state = loadHubState();
+  state.devices = state.devices.filter((d) => d.id !== id);
+  saveHubState(state);
+  res.json({ state });
+});
+
+app.post('/api/devices/:id/commands', async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  if (!SAFE_ID_REGEX.test(id)) {
+    res.status(400).json({ error: 'Mã thiết bị không hợp lệ.' });
+    return;
+  }
+  const commands = validateCommands(req.body?.commands);
+  if (!commands) {
+    res.status(400).json({ error: 'Danh sách lệnh Tuya DP không hợp lệ.' });
+    return;
+  }
+
+  const state = loadHubState();
+  const idx = state.devices.findIndex((d) => d.id === id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'Không tìm thấy thiết bị.' });
+    return;
+  }
+
+  const device = state.devices[idx];
+  const conn = getTuyaConnectionStatus();
+  let transport: 'tuya_cloud' | 'local' = 'local';
+  let ok = true;
+  let message = 'Đã cập nhật trạng thái thiết bị';
+
+  if (device.source === 'tuya_cloud' && conn.configured) {
+    try {
+      await sendTuyaDeviceCommands(device.id, commands);
+      transport = 'tuya_cloud';
+      message = 'Đã gửi lệnh tới Tuya Cloud';
+    } catch (err) {
+      ok = false;
+      transport = 'tuya_cloud';
+      message = err instanceof Error ? err.message : 'Gửi lệnh tới Tuya Cloud thất bại.';
+    }
+  }
+
+  if (ok) {
+    state.devices[idx] = applyCommandsToLocalDevice(device, commands);
+  }
+
+  state.recentCommands = [
+    {
+      id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      deviceId: device.id,
+      deviceName: device.name,
+      commands,
+      transport,
+      timestamp: new Date().toISOString(),
+      ok,
+      message,
+    },
+    ...state.recentCommands,
+  ].slice(0, 20);
+
+  saveHubState(state);
+
+  if (!ok) {
+    res.status(502).json({ error: message, state });
+    return;
+  }
+  res.json({ device: state.devices[idx], state });
+});
+
+app.post('/api/devices/:id/refresh', async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  if (!SAFE_ID_REGEX.test(id)) {
+    res.status(400).json({ error: 'Mã thiết bị không hợp lệ.' });
+    return;
+  }
+  const state = loadHubState();
+  const idx = state.devices.findIndex((d) => d.id === id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'Không tìm thấy thiết bị.' });
+    return;
+  }
+  const device = state.devices[idx];
+  if (device.source === 'tuya_cloud' && getTuyaConnectionStatus().configured) {
+    try {
+      const liveDps = await fetchTuyaDeviceStatus(device.id);
+      state.devices[idx] = applyCommandsToLocalDevice(device, liveDps);
+      saveHubState(state);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Không làm mới được trạng thái từ Tuya.';
+      res.status(502).json({ error: message });
+      return;
+    }
+  }
+  res.json({ device: state.devices[idx], state });
+});
+
+app.post('/api/rooms', (req: Request, res: Response) => {
+  const name = cleanText(req.body?.name, 60);
+  const floor = cleanText(req.body?.floor, 32) || 'Tầng 1';
+  const description = cleanText(req.body?.description, 120) || 'Không gian trong nhà';
+  if (!name) {
+    res.status(400).json({ error: 'Vui lòng nhập tên phòng.' });
+    return;
+  }
+  const state = loadHubState();
+  const room: Room = {
+    id: `room-${Date.now().toString(36)}`,
+    name,
+    floor,
+    description,
+  };
+  state.rooms.push(room);
+  saveHubState(state);
+  res.status(201).json({ room, state });
+});
+
+app.delete('/api/rooms/:id', (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  const state = loadHubState();
+  if (state.rooms.length <= 1) {
+    res.status(400).json({ error: 'Cần giữ lại ít nhất một phòng.' });
+    return;
+  }
+  state.rooms = state.rooms.filter((r) => r.id !== id);
+  const fallbackRoomId = state.rooms[0].id;
+  state.devices = state.devices.map((d) =>
+    d.roomId === id ? { ...d, roomId: fallbackRoomId } : d
+  );
+  saveHubState(state);
+  res.json({ state });
+});
+
+app.post('/api/scenes', (req: Request, res: Response) => {
+  const name = cleanText(req.body?.name, 80);
+  const description = cleanText(req.body?.description, 160);
+  const icon = req.body?.icon;
+  const allowedIcons = ['sun', 'moon', 'film', 'briefcase', 'shield', 'coffee'];
+  if (!name) {
+    res.status(400).json({ error: 'Vui lòng nhập tên kịch bản.' });
+    return;
+  }
+  const state = loadHubState();
+  const rawActions = Array.isArray(req.body?.actions) ? req.body.actions : [];
+  const actions: SmartScene['actions'] = [];
+  for (const act of rawActions.slice(0, 12)) {
+    const deviceId = cleanText(act?.deviceId, 64);
+    const cmds = validateCommands(act?.commands);
+    if (deviceId && cmds && state.devices.some((d) => d.id === deviceId)) {
+      actions.push({
+        deviceId,
+        commands: cmds,
+        summary: cleanText(act?.summary, 80) || 'Điều khiển thiết bị',
+      });
+    }
+  }
+  const scene: SmartScene = {
+    id: `scene-${Date.now().toString(36)}`,
+    name,
+    description: description || 'Kịch bản tùy chỉnh',
+    icon: allowedIcons.includes(icon) ? icon : 'sun',
+    actions,
+  };
+  state.scenes.push(scene);
+  saveHubState(state);
+  res.status(201).json({ scene, state });
+});
+
+app.post('/api/scenes/:id/run', async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  const state = loadHubState();
+  const scene = state.scenes.find((s) => s.id === id);
+  if (!scene) {
+    res.status(404).json({ error: 'Không tìm thấy kịch bản.' });
+    return;
+  }
+
+  const conn = getTuyaConnectionStatus();
+  for (const action of scene.actions) {
+    const idx = state.devices.findIndex((d) => d.id === action.deviceId);
+    if (idx < 0) continue;
+    const device = state.devices[idx];
+    let ok = true;
+    let transport: 'tuya_cloud' | 'local' = 'local';
+    let msg = `Kịch bản "${scene.name}"`;
+
+    if (device.source === 'tuya_cloud' && conn.configured) {
+      try {
+        await sendTuyaDeviceCommands(device.id, action.commands);
+        transport = 'tuya_cloud';
+      } catch (err) {
+        ok = false;
+        transport = 'tuya_cloud';
+        msg = err instanceof Error ? err.message : 'Lỗi gửi lệnh Tuya Cloud';
+      }
+    }
+
+    if (ok) {
+      state.devices[idx] = applyCommandsToLocalDevice(device, action.commands);
+    }
+
+    state.recentCommands = [
+      {
+        id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        deviceId: device.id,
+        deviceName: device.name,
+        commands: action.commands,
+        transport,
+        timestamp: new Date().toISOString(),
+        ok,
+        message: msg,
+      },
+      ...state.recentCommands,
+    ].slice(0, 20);
+  }
+
+  scene.lastRunAt = new Date().toISOString();
+  saveHubState(state);
+  res.json({ scene, state });
+});
+
+app.delete('/api/scenes/:id', (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  const state = loadHubState();
+  state.scenes = state.scenes.filter((s) => s.id !== id);
+  saveHubState(state);
+  res.json({ state });
+});
+
+app.post('/api/automations', (req: Request, res: Response) => {
+  const name = cleanText(req.body?.name, 80);
+  const time = cleanText(req.body?.time, 10) || '07:00';
+  const sceneId = cleanText(req.body?.sceneId, 64);
+  const days = Array.isArray(req.body?.days)
+    ? req.body.days.filter((d: unknown): d is string => typeof d === 'string' && d.length <= 4).slice(0, 7)
+    : ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+  if (!name) {
+    res.status(400).json({ error: 'Vui lòng nhập tên quy tắc tự động.' });
+    return;
+  }
+  const state = loadHubState();
+  const scene = state.scenes.find((s) => s.id === sceneId);
+  const auto: AutomationRule = {
+    id: `auto-${Date.now().toString(36)}`,
+    name,
+    enabled: true,
+    triggerType: 'schedule',
+    time,
+    days,
+    conditionText:
+      days.length === 7 ? `Hàng ngày lúc ${time}` : `${time} · ${days.join(', ')}`,
+    actionSummary: scene
+      ? `Chạy kịch bản "${scene.name}"`
+      : cleanText(req.body?.actionSummary, 100) || 'Thực thi lịch hẹn',
+    sceneId: scene?.id,
+  };
+  state.automations.unshift(auto);
+  saveHubState(state);
+  res.status(201).json({ automation: auto, state });
+});
+
+app.patch('/api/automations/:id', (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  const state = loadHubState();
+  const target = state.automations.find((a) => a.id === id);
+  if (!target) {
+    res.status(404).json({ error: 'Không tìm thấy quy tắc.' });
+    return;
+  }
+  if (typeof req.body?.enabled === 'boolean') {
+    target.enabled = req.body.enabled;
+  }
+  saveHubState(state);
+  res.json({ automation: target, state });
+});
+
+app.delete('/api/automations/:id', (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  const state = loadHubState();
+  state.automations = state.automations.filter((a) => a.id !== id);
+  saveHubState(state);
+  res.json({ state });
+});
+
+async function startServer() {
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!isProd) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req: Request, res: Response) => {
+      const indexFile = path.resolve(distDir, 'index.html');
+      if (fs.existsSync(indexFile)) {
+        res.sendFile(indexFile);
+      } else {
+        res.status(404).send('App build not found.');
+      }
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Tuya Home server listening on http://localhost:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
