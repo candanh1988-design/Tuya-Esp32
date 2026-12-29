@@ -223,7 +223,7 @@ jobs:
               formatted = f'"{value}"' if is_string else str(value)
               pattern = rf'(#define\s+{re.escape(name)}\s+).*'
               if re.search(pattern, src):
-                  return re.sub(pattern, rf'\1{formatted}', src, count=1)
+                  return re.sub(pattern, lambda m: m.group(1) + formatted, src, count=1)
               return src.replace('#endif', f'#define {name} {formatted}\n\n#endif', 1)
 
           for path in sys.argv[1:]:
