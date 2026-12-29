@@ -16,7 +16,7 @@ function assertConfinedPath(targetPath: string, baseDir: string) {
 export function createInitialHubState(): HubState {
   const now = new Date().toISOString();
   return {
-    homeName: 'Căn hộ của bạn',
+    homeName: 'MTMN SMART',
     rooms: [
       {
         id: 'room-living',
@@ -48,6 +48,23 @@ export function createInitialHubState(): HubState {
       },
     ],
     devices: [
+      {
+        id: 'mtmn-2ch-living',
+        name: 'MTMN 2CH · Phòng khách',
+        roomId: 'room-living',
+        category: 'switch',
+        tuyaCategory: 'kg',
+        productName: 'Máy Tính Mũi Né 2CH',
+        online: true,
+        isOn: true,
+        source: 'local',
+        powerWatts: 25,
+        dps: [
+          { code: 'switch_1', value: true },
+          { code: 'switch_2', value: true },
+        ],
+        updatedAt: now,
+      },
       {
         id: 'bf81a4living01lamp',
         name: 'Đèn trần phòng khách',
@@ -248,9 +265,9 @@ export function createInitialHubState(): HubState {
         id: 'bf81a4work02switch',
         name: 'Công tắc ổ điện bàn',
         roomId: 'room-workspace',
-        category: 'switch',
-        tuyaCategory: 'kg',
-        productName: 'Công tắc âm tường 2 nút',
+        category: 'plug',
+        tuyaCategory: 'cz',
+        productName: 'Ổ cắm thông minh bàn làm việc',
         online: true,
         isOn: true,
         source: 'local',

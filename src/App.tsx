@@ -1,38 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CalendarClock,
-  Cloud,
+  ArrowLeft,
+  BedDouble,
+  ChefHat,
   Cpu,
   DoorOpen,
   Home,
-  LayoutGrid,
-  Menu,
+  Laptop,
   Moon,
   Play,
   Plus,
   RefreshCw,
-  Search,
+  Settings,
+  Sofa,
   Sparkles,
   Sun,
   Trash2,
-  X,
 } from 'lucide-react';
 import type {
-  DeviceCategory,
   HubState,
-  SmartDevice,
+  Room,
   TuyaConnectionStatus,
   TuyaDpItem,
   TuyaRegionOption,
 } from './types/smartHome';
 import { api } from './lib/api';
-import {
-  CATEGORY_LABELS,
-  formatTimeRelative,
-  getSwitchDpCode,
-} from './lib/deviceHelpers';
-import { DeviceCard } from './components/DeviceCard';
+import { formatTimeRelative } from './lib/deviceHelpers';
 import { DeviceControlDrawer } from './components/DeviceControlDrawer';
+import {
+  extractSwitchChannels,
+  TactileSwitchTile,
+} from './components/DualSwitchTiles';
 import { SceneIcon } from './components/DeviceIcon';
 import { TuyaConnectView } from './components/TuyaConnectView';
 import { Esp32StudioView } from './components/Esp32StudioView';
@@ -43,25 +41,41 @@ import {
   AddSceneModal,
 } from './components/Modals';
 
-type ViewId = 'overview' | 'devices' | 'rooms' | 'scenes' | 'automations' | 'esp32' | 'connect';
+type ViewId = 'home' | 'esp32' | 'settings';
+type SettingsTab = 'connect' | 'scenes' | 'automations' | 'rooms';
 
 interface ToastState {
   message: string;
   tone: 'info' | 'error';
 }
 
-const NAV_ITEMS: { id: ViewId; label: string; icon: typeof Home }[] = [
-  { id: 'overview', label: 'Tổng quan', icon: Home },
-  { id: 'devices', label: 'Thiết bị', icon: LayoutGrid },
-  { id: 'rooms', label: 'Phòng', icon: DoorOpen },
-  { id: 'scenes', label: 'Kịch bản', icon: Sparkles },
-  { id: 'automations', label: 'Tự động hóa', icon: CalendarClock },
-  { id: 'esp32', label: 'ESP32-C3', icon: Cpu },
-  { id: 'connect', label: 'Kết nối Tuya', icon: Cloud },
-];
+const CHANNEL_LABELS_STORAGE_KEY = 'mtmn_smart_channel_labels_v1';
+const FALLBACK_HERO_IMG = '/src/assets/images/room_living_modern_1798571189296.jpg';
+const SYSTEM_TITLE = 'MÁY TÍNH MŨI NÉ - HỆ THỐNG ĐIỀU KHIỂN NHÀ THÔNG MINH';
+const SYSTEM_LOGO_URL = '/assets/aistudio/logo_b2a870c0.jpg';
+
+function shortenRoomLabel(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.includes('khách')) return 'Khách';
+  if (lower.includes('ngủ')) return 'Ngủ';
+  if (lower.includes('bếp')) return 'Bếp';
+  if (lower.includes('làm việc')) return 'Làm việc';
+  if (lower.includes('vườn')) return 'Vườn';
+  return name.length > 10 ? name.slice(0, 10) : name;
+}
+
+function getRoomIcon(room: Room) {
+  const lower = room.name.toLowerCase();
+  if (lower.includes('khách')) return Sofa;
+  if (lower.includes('ngủ')) return BedDouble;
+  if (lower.includes('bếp')) return ChefHat;
+  if (lower.includes('làm việc')) return Laptop;
+  return DoorOpen;
+}
 
 export default function App() {
-  const [view, setView] = useState<ViewId>('overview');
+  const [view, setView] = useState<ViewId>('home');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('connect');
   const [hub, setHub] = useState<HubState | null>(null);
   const [connection, setConnection] = useState<
     (TuyaConnectionStatus & { regions: TuyaRegionOption[] }) | null
@@ -71,22 +85,30 @@ export default function App() {
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem('tuya_home_theme') === 'dark';
+      const saved = window.localStorage.getItem('tuya_home_theme');
+      if (saved === 'light') return false;
+      if (saved === 'dark') return true;
+      return true;
     } catch {
-      return false;
+      return true;
     }
   });
 
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [channelLabels, setChannelLabels] = useState<Record<string, string>>(() => {
+    try {
+      const raw = window.localStorage.getItem(CHANNEL_LABELS_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [selectedRoomId, setSelectedRoomId] = useState<string>('all');
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [busyDeviceId, setBusyDeviceId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [runningSceneId, setRunningSceneId] = useState<string | null>(null);
-
-  // Filters
-  const [roomFilter, setRoomFilter] = useState<string>('all');
-  const [categoryFilter, setCategoryFilter] = useState<DeviceCategory | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [now, setNow] = useState<Date>(() => new Date());
 
   // Modals
   const [addDeviceOpen, setAddDeviceOpen] = useState(false);
@@ -119,6 +141,14 @@ export default function App() {
   }, [darkMode]);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(CHANNEL_LABELS_STORAGE_KEY, JSON.stringify(channelLabels));
+    } catch {
+      // ignore storage errors
+    }
+  }, [channelLabels]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSelectedDeviceId(null);
@@ -126,11 +156,15 @@ export default function App() {
         setAddRoomOpen(false);
         setAddSceneOpen(false);
         setAddAutoOpen(false);
-        setMobileNavOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const loadInitialData = useCallback(async () => {
@@ -156,58 +190,42 @@ export default function App() {
     void loadInitialData();
   }, [loadInitialData]);
 
-  const roomNameById = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const r of hub?.rooms ?? []) map[r.id] = r.name;
+  const roomById = useMemo(() => {
+    const map: Record<string, Room> = {};
+    for (const r of hub?.rooms ?? []) map[r.id] = r;
     return map;
   }, [hub?.rooms]);
+
+  const selectedRoom = selectedRoomId === 'all' ? null : roomById[selectedRoomId] ?? null;
 
   const selectedDevice = useMemo(
     () => hub?.devices.find((d) => d.id === selectedDeviceId) ?? null,
     [hub?.devices, selectedDeviceId]
   );
 
-  const stats = useMemo(() => {
-    const devices = hub?.devices ?? [];
-    const controllable = devices.filter((d) => d.category !== 'sensor');
-    const activeCount = controllable.filter((d) => d.isOn).length;
-    const totalWatts = devices.reduce((sum, d) => sum + (d.powerWatts ?? 0), 0);
-    const avgTempSource = devices.filter((d) => typeof d.currentTemp === 'number');
-    const avgTemp =
-      avgTempSource.length > 0
-        ? avgTempSource.reduce((s, d) => s + (d.currentTemp ?? 0), 0) / avgTempSource.length
-        : null;
-    const cloudCount = devices.filter(
-      (d) => d.source === 'tuya_cloud' || d.source === 'tuya_qr'
-    ).length;
-    return {
-      totalDevices: devices.length,
-      controllableCount: controllable.length,
-      activeCount,
-      totalWatts,
-      avgTemp,
-      cloudCount,
-    };
-  }, [hub?.devices]);
-
-  const filteredDevices = useMemo(() => {
+  const devicesInScope = useMemo(() => {
     const list = hub?.devices ?? [];
-    const q = searchQuery.trim().toLowerCase();
-    return list.filter((d) => {
-      if (roomFilter !== 'all' && d.roomId !== roomFilter) return false;
-      if (categoryFilter !== 'all' && d.category !== categoryFilter) return false;
-      if (q) {
-        const roomLabel = (roomNameById[d.roomId] ?? '').toLowerCase();
-        return (
-          d.name.toLowerCase().includes(q) ||
-          d.productName.toLowerCase().includes(q) ||
-          d.id.toLowerCase().includes(q) ||
-          roomLabel.includes(q)
-        );
-      }
-      return true;
-    });
-  }, [hub?.devices, roomFilter, categoryFilter, searchQuery, roomNameById]);
+    if (selectedRoomId === 'all') return list;
+    return list.filter((d) => d.roomId === selectedRoomId);
+  }, [hub?.devices, selectedRoomId]);
+
+  // Primary 2-channel / wall switch devices
+  const primaryChannels = useMemo(() => {
+    const switches = devicesInScope.filter((d) => d.category === 'switch');
+    const expanded = switches.flatMap((sw) => extractSwitchChannels(sw));
+
+    // If the selected room has no wall switch yet, showcase its lights/plugs/fans
+    if (expanded.length === 0) {
+      const promoTargets = devicesInScope
+        .filter((d) => d.category === 'light' || d.category === 'plug' || d.category === 'fan')
+        .slice(0, 2);
+      return promoTargets.flatMap((d) => extractSwitchChannels(d));
+    }
+
+    return expanded;
+  }, [devicesInScope]);
+
+  const anyConnected = Boolean(connection?.configured || connection?.qrSession?.connected);
 
   const handleSendCommands = async (deviceId: string, commands: TuyaDpItem[]) => {
     setBusyDeviceId(deviceId);
@@ -221,10 +239,9 @@ export default function App() {
     }
   };
 
-  const handleToggleDevice = async (device: SmartDevice) => {
-    const code = getSwitchDpCode(device);
-    const nextVal = device.category === 'lock' ? !device.locked : !device.isOn;
-    await handleSendCommands(device.id, [{ code, value: nextVal }]);
+  const handleRenameChannel = (channelKey: string, nextLabel: string) => {
+    setChannelLabels((prev) => ({ ...prev, [channelKey]: nextLabel }));
+    showToast(`Đã đổi tên thành "${nextLabel}".`);
   };
 
   const handleUpdateDeviceMeta = async (
@@ -297,785 +314,353 @@ export default function App() {
     }
   };
 
-  const handleNavigate = (nextView: ViewId) => {
-    setView(nextView);
-    setMobileNavOpen(false);
-  };
+  const connectionSummary = connection?.qrSession?.connected && connection?.configured
+    ? 'Đã kết nối · OpenAPI + QR'
+    : connection?.qrSession?.connected
+      ? `Đã kết nối QR · ${connection.qrSession.username}`
+      : connection?.configured
+        ? `Đã kết nối · ${connection.regionLabel}`
+        : 'Chế độ cục bộ · 2 kênh MTMN';
 
-  const currentNavLabel = NAV_ITEMS.find((item) => item.id === view)?.label ?? 'Tổng quan';
-
-  const anyConnected = Boolean(connection?.configured || connection?.qrSession?.connected);
-
-  const renderSidebarContent = () => (
-    <div className="flex h-full flex-col justify-between p-4">
-      <div>
-        <div className="flex items-center justify-between px-2.5 pb-6 pt-1">
-          <button
-            type="button"
-            onClick={() => handleNavigate('overview')}
-            className="font-display text-lg font-bold tracking-tight text-[#171A1D] dark:text-[#EEF0F2] whitespace-nowrap shrink-0"
-          >
-            Tuya Home
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileNavOpen(false)}
-            aria-label="Đóng menu"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#646E78] hover:bg-[#F1F3F2] lg:hidden dark:text-[#8E98A4] dark:hover:bg-[#232830]"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <nav aria-label="Điều hướng chính" className="space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = view === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavigate(item.id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-[#E9F1F1] text-[#0E6B6E] dark:bg-[#1C2A2B] dark:text-[#38B2AC]'
-                    : 'text-[#525B64] hover:bg-[#F2F4F3] hover:text-[#171A1D] dark:text-[#98A2AE] dark:hover:bg-[#1E2329] dark:hover:text-[#EEF0F2]'
-                }`}
-              >
-                <Icon className="w-[18px] h-[18px] shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div className="space-y-3 border-t border-[#ECEFED] pt-4 dark:border-[#22272F]">
-        <button
-          type="button"
-          onClick={() => handleNavigate('connect')}
-          className="w-full rounded-lg bg-[#F4F6F5] px-3 py-2.5 text-left transition-colors hover:bg-[#EAEFED] dark:bg-[#1B2026] dark:hover:bg-[#232A32]"
-        >
-          <p className="text-xs font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-            {connection?.qrSession?.connected && connection?.configured
-              ? 'OpenAPI + QR đã kết nối'
-              : connection?.qrSession?.connected
-                ? 'Đã liên kết qua QR'
-                : connection?.configured
-                  ? 'Tuya Cloud đã kết nối'
-                  : 'Chưa liên kết Tuya'}
-          </p>
-          <p className="mt-0.5 text-[11px] text-[#646E78] dark:text-[#8E98A4] tabular-nums">
-            {anyConnected
-              ? `${stats.cloudCount} thiết bị đồng bộ`
-              : 'Nhấn để quét QR hoặc nối API'}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setDarkMode((prev) => !prev)}
-          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-[#525B64] transition-colors hover:bg-[#F2F4F3] hover:text-[#171A1D] dark:text-[#98A2AE] dark:hover:bg-[#1E2329] dark:hover:text-[#EEF0F2]"
-        >
-          <span>{darkMode ? 'Chế độ tối' : 'Chế độ sáng'}</span>
-          {darkMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-        </button>
-      </div>
-    </div>
-  );
+  const heroImageUrl = selectedRoom?.imageUrl || FALLBACK_HERO_IMG;
 
   return (
-    <div className="flex min-h-screen bg-[#F6F7F6] text-[#171A1D] dark:bg-[#101215] dark:text-[#EEF0F2]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[248px] lg:flex-col border-r border-[#E6E8E7] bg-white dark:border-[#22272F] dark:bg-[#14171B]">
-        {renderSidebarContent()}
-      </aside>
+    <div className="relative min-h-screen overflow-x-hidden bg-[#F3F5F8] text-slate-900 transition-colors duration-200 dark:bg-[#0A0D12] dark:text-[#F8FAFC]">
+      {/* Subtle Ambient Top Wash */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 h-[420px] bg-gradient-to-b from-amber-500/[0.06] via-transparent to-transparent dark:from-amber-400/[0.06]"
+      />
 
-      {/* Mobile Sidebar Drawer */}
-      {mobileNavOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/35 lg:hidden"
-          onClick={() => setMobileNavOpen(false)}
-        >
-          <aside
-            className="h-full w-[264px] border-r border-[#E6E8E7] bg-white shadow-xl dark:border-[#22272F] dark:bg-[#14171B]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {renderSidebarContent()}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="flex min-h-screen w-full flex-1 flex-col lg:pl-[248px]">
-        {/* Top Bar Contract */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-[#E6E8E7] bg-white/95 px-4 backdrop-blur-sm sm:px-8 dark:border-[#22272F] dark:bg-[#14171B]/95">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="relative mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pb-14 sm:pt-7">
+        {/* Clean Single-Row Header */}
+        <header className="flex flex-nowrap items-center justify-between gap-3 pb-5 sm:pb-6">
+          <div className="flex flex-1 items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Mở menu điều hướng"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#525B64] hover:bg-[#F2F4F3] lg:hidden dark:text-[#98A2AE] dark:hover:bg-[#1E2329]"
+              onClick={() => setView('home')}
+              aria-label={SYSTEM_TITLE}
+              className="relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl sm:rounded-2xl border border-sky-500/30 bg-[#05184D] shadow-sm transition-transform duration-150 hover:scale-[1.04] active:scale-95 dark:border-sky-400/35"
             >
-              <Menu className="w-5 h-5" />
+              <img
+                src={SYSTEM_LOGO_URL}
+                alt="Logo Máy Tính Mũi Né"
+                className="h-full w-full scale-[1.64] object-cover select-none pointer-events-none"
+              />
             </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-[#646E78] dark:text-[#8E98A4] whitespace-nowrap">
-                {hub?.homeName ?? 'Nhà thông minh'}
-              </span>
-              <span className="hidden sm:inline text-[#A0A8B0]" aria-hidden="true">
-                /
-              </span>
-              <h1 className="font-display text-base font-semibold text-[#171A1D] dark:text-[#EEF0F2] truncate">
-                {currentNavLabel}
-              </h1>
+            <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => setView('home')}
+                aria-label={SYSTEM_TITLE}
+                className="block max-w-full text-left leading-tight"
+              >
+                <span className="block lg:inline font-display text-[12px] sm:text-[13px] lg:text-[13.5px] font-bold tracking-tight text-slate-900 dark:text-white lg:whitespace-nowrap">
+                  MÁY TÍNH MŨI NÉ
+                </span>
+                <span className="hidden lg:inline mx-1.5 text-sky-500 dark:text-sky-400 font-bold">
+                  -
+                </span>
+                <span className="block lg:inline font-display text-[9.5px] sm:text-[10px] lg:text-[13.5px] font-semibold lg:font-bold tracking-tight text-slate-700 lg:text-slate-900 dark:text-slate-200 dark:lg:text-white lg:whitespace-nowrap">
+                  HỆ THỐNG ĐIỀU KHIỂN NHÀ THÔNG MINH
+                </span>
+              </button>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span
+                  className={`h-1.5 w-1.5 sm:h-2 sm:w-2 shrink-0 rounded-full ${
+                    anyConnected
+                      ? 'bg-emerald-500 dark:bg-emerald-400'
+                      : 'bg-amber-500/90 dark:bg-amber-400/90'
+                  }`}
+                />
+                <span className="truncate">{connectionSummary}</span>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {view !== 'home' && (
+              <button
+                type="button"
+                onClick={() => setView('home')}
+                className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Bảng nút</span>
+              </button>
+            )}
+
             {anyConnected && (
               <button
                 type="button"
                 disabled={syncing}
                 onClick={() => handleSyncTuya('auto')}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#DCE1DF] bg-white px-3.5 py-2 text-xs font-medium text-[#171A1D] transition-colors hover:bg-[#F4F6F5] disabled:opacity-50 dark:border-[#2C333C] dark:bg-[#181B20] dark:text-[#EEF0F2] dark:hover:bg-[#22272F] whitespace-nowrap"
+                aria-label="Đồng bộ thiết bị Tuya"
+                className="inline-flex sm:hidden h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-colors active:scale-95 disabled:opacity-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                Đồng bộ
+                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
               </button>
             )}
+
             <button
               type="button"
               onClick={() => {
-                setAddDeviceMode('local');
-                setAddDeviceOpen(true);
+                setView('settings');
+                setSettingsTab('scenes');
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E6B6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0A5558] dark:bg-[#2CA5A8] dark:text-[#0E1315] dark:hover:bg-[#38B2AC] whitespace-nowrap shrink-0"
+              className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                view === 'settings' && settingsTab === 'scenes'
+                  ? 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-200'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/10'
+              }`}
             >
-              <Plus className="w-4 h-4" />
-              Thêm thiết bị
+              <Sparkles className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Kịch bản</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setView('esp32')}
+              className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                view === 'esp32'
+                  ? 'border-sky-500/45 bg-sky-500/12 text-sky-700 dark:border-sky-400/50 dark:bg-sky-400/15 dark:text-sky-300'
+                  : 'border-sky-200 bg-sky-50/80 text-sky-700 hover:bg-sky-100/80 dark:border-sky-400/25 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-900/50'
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              <span>ESP32-C3</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              aria-label={darkMode ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+              title={darkMode ? 'Giao diện sáng (Light)' : 'Giao diện tối (Dark)'}
+              className="inline-flex h-9 w-9 sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-amber-200/90 bg-white sm:px-3 text-xs font-semibold text-amber-700 shadow-xs transition-colors hover:bg-amber-50 active:scale-95 dark:border-white/12 dark:bg-white/[0.05] dark:text-amber-300 dark:hover:bg-white/10"
+            >
+              {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{darkMode ? 'Light' : 'Dark'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setView('settings');
+                setSettingsTab('connect');
+              }}
+              className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                view === 'settings' && settingsTab !== 'scenes'
+                  ? 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-200'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/10'
+              }`}
+            >
+              <Settings className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Cấu hình</span>
             </button>
           </div>
         </header>
 
-        {/* Main Viewport */}
-        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-8 sm:py-8">
+        {/* Main View Router */}
+        <main className="flex-1">
           {loading ? (
             <div className="space-y-6">
-              <div className="h-56 animate-pulse rounded-2xl bg-[#EAECEB] dark:bg-[#1A1E24]" />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {[1, 2, 3, 4].map((n) => (
+              <div className="flex items-center gap-4">
+                {[1, 2, 3, 4, 5].map((n) => (
                   <div
                     key={n}
-                    className="h-36 animate-pulse rounded-xl bg-[#EAECEB] dark:bg-[#1A1E24]"
+                    className="h-14 w-14 animate-pulse rounded-full bg-slate-200/80 dark:bg-white/[0.06]"
                   />
                 ))}
               </div>
+              <div className="h-[340px] animate-pulse rounded-[28px] bg-slate-200/80 dark:bg-white/[0.06]" />
             </div>
           ) : loadError || !hub ? (
-            <div className="rounded-xl border border-[#E6E8E7] bg-white p-8 text-center dark:border-[#262B33] dark:bg-[#181B20]">
-              <h2 className="font-display text-lg font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-                Không thể tải dữ liệu
-              </h2>
-              <p className="mt-2 text-sm text-[#646E78] dark:text-[#8E98A4]">
+            <div className="rounded-[24px] border border-slate-200 bg-white p-8 text-center dark:border-white/10 dark:bg-[#12161D]">
+              <h2 className="font-display text-lg font-semibold">Không thể tải dữ liệu</h2>
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
                 {loadError || 'Đã xảy ra lỗi khi kết nối máy chủ.'}
               </p>
               <button
                 type="button"
                 onClick={loadInitialData}
-                className="mt-5 rounded-lg bg-[#0E6B6E] px-4 py-2 text-sm font-medium text-white hover:bg-[#0A5558]"
+                className="mt-5 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400"
               >
                 Thử lại
               </button>
             </div>
-          ) : view === 'overview' ? (
-            <div className="space-y-8">
-              {/* Hero Architectural Banner */}
-              <section className="relative overflow-hidden rounded-2xl border border-[#E4E7E6] bg-[#1E2427] dark:border-[#262B33]">
-                <img
-                  src="/src/assets/images/room_living_modern_1798571189296.jpg"
-                  alt="Không gian phòng khách hiện đại"
-                  referrerPolicy="no-referrer"
-                  className="h-64 w-full object-cover sm:h-72"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/10" />
-                <div className="absolute inset-x-0 bottom-0 flex flex-col gap-4 p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
-                  <div className="max-w-xl text-white">
-                    <p className="text-xs font-medium text-white/80">
-                      {connection?.qrSession?.connected && !connection?.configured
-                        ? `Liên kết qua phiên QR · ${connection.qrSession.username}`
-                        : connection?.configured
-                          ? `Liên kết Tuya Cloud · ${connection.regionLabel}`
-                          : 'Không gian thiết kế mẫu · Hỗ trợ cả quét QR và OpenAPI'}
-                    </p>
-                    <h2 className="mt-1.5 font-display text-2xl font-semibold leading-tight tracking-tight sm:text-3xl [text-wrap:balance]">
-                      Điều khiển mọi thiết bị Tuya Smart trong một nơi
-                    </h2>
-                  </div>
-
-                  {!anyConnected ? (
-                    <button
-                      type="button"
-                      onClick={() => handleNavigate('connect')}
-                      className="inline-flex w-fit items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-[#171A1D] transition-colors hover:bg-[#F2F4F3] whitespace-nowrap shrink-0"
-                    >
-                      <Cloud className="w-4 h-4 text-[#0E6B6E]" />
-                      Kết nối bằng QR
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={syncing}
-                      onClick={() => handleSyncTuya('auto')}
-                      className="inline-flex w-fit items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-[#171A1D] transition-colors hover:bg-[#F2F4F3] whitespace-nowrap shrink-0"
-                    >
-                      <RefreshCw className={`w-4 h-4 text-[#0E6B6E] ${syncing ? 'animate-spin' : ''}`} />
-                      Đồng bộ thiết bị
-                    </button>
-                  )}
-                </div>
-              </section>
-
-              {/* Key Home Summary Strip (Flat hairline divider row) */}
-              <section className="grid grid-cols-2 divide-y divide-[#ECEFED] rounded-xl border border-[#E6E8E7] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-[#232830] dark:border-[#262B33] dark:bg-[#181B20]">
-                <div className="p-5">
-                  <p className="text-xs text-[#646E78] dark:text-[#8E98A4]">Thiết bị đang bật</p>
-                  <p className="mt-1.5 font-display text-2xl font-semibold text-[#171A1D] dark:text-[#EEF0F2] tabular-nums">
-                    {stats.activeCount}
-                    <span className="ml-1 text-sm font-normal text-[#646E78] dark:text-[#8E98A4]">
-                      / {stats.controllableCount}
-                    </span>
-                  </p>
-                </div>
-                <div className="p-5">
-                  <p className="text-xs text-[#646E78] dark:text-[#8E98A4]">Nhiệt độ trung bình</p>
-                  <p className="mt-1.5 font-display text-2xl font-semibold text-[#171A1D] dark:text-[#EEF0F2] tabular-nums">
-                    {stats.avgTemp !== null ? `${stats.avgTemp.toFixed(1)}°C` : '--'}
-                  </p>
-                </div>
-                <div className="p-5">
-                  <p className="text-xs text-[#646E78] dark:text-[#8E98A4]">Công suất ước tính</p>
-                  <p className="mt-1.5 font-display text-2xl font-semibold text-[#171A1D] dark:text-[#EEF0F2] tabular-nums">
-                    {stats.totalWatts.toFixed(0)}
-                    <span className="ml-1 text-sm font-normal text-[#646E78] dark:text-[#8E98A4]">
-                      W
-                    </span>
-                  </p>
-                </div>
-                <div className="p-5">
-                  <p className="text-xs text-[#646E78] dark:text-[#8E98A4]">Không gian phòng</p>
-                  <p className="mt-1.5 font-display text-2xl font-semibold text-[#171A1D] dark:text-[#EEF0F2] tabular-nums">
-                    {hub.rooms.length}
-                    <span className="ml-1 text-sm font-normal text-[#646E78] dark:text-[#8E98A4]">
-                      phòng
-                    </span>
-                  </p>
-                </div>
-              </section>
-
-              {/* Quick One-Tap Scenes */}
-              <section>
-                <div className="mb-4 flex items-center justify-between gap-4">
-                  <h2 className="font-display text-lg font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-                    Kịch bản một chạm
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('scenes')}
-                    className="text-xs font-medium text-[#0E6B6E] hover:underline dark:text-[#38B2AC] whitespace-nowrap"
-                  >
-                    Quản lý kịch bản
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  {hub.scenes.slice(0, 4).map((scene) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      disabled={runningSceneId === scene.id}
-                      onClick={() => handleRunScene(scene.id)}
-                      className="flex items-start gap-3.5 rounded-xl border border-[#E6E8E7] bg-white p-4 text-left transition-colors hover:border-[#0E6B6E]/50 hover:bg-[#FAFBFB] disabled:opacity-60 dark:border-[#262B33] dark:bg-[#181B20] dark:hover:border-[#38B2AC]/50 dark:hover:bg-[#1D2228]"
-                    >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EBF3F3] text-[#0E6B6E] dark:bg-[#1B2B2C] dark:text-[#38B2AC]">
-                        <SceneIcon icon={scene.icon} className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#171A1D] dark:text-[#EEF0F2] truncate">
-                          {scene.name}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[#646E78] dark:text-[#8E98A4] tabular-nums">
-                          {scene.actions.length} thao tác ·{' '}
-                          {runningSceneId === scene.id
-                            ? 'Đang chạy...'
-                            : scene.lastRunAt
-                              ? formatTimeRelative(scene.lastRunAt)
-                              : 'Chạm để chạy'}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              {/* Rooms Preview */}
-              <section>
-                <div className="mb-4 flex items-center justify-between gap-4">
-                  <h2 className="font-display text-lg font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-                    Các phòng trong nhà
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('rooms')}
-                    className="text-xs font-medium text-[#0E6B6E] hover:underline dark:text-[#38B2AC] whitespace-nowrap"
-                  >
-                    Xem tất cả
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  {hub.rooms.slice(0, 4).map((room) => {
-                    const roomDevices = hub.devices.filter((d) => d.roomId === room.id);
-                    const onCount = roomDevices.filter((d) => d.category !== 'sensor' && d.isOn).length;
-                    return (
-                      <button
-                        key={room.id}
-                        type="button"
-                        onClick={() => {
-                          setRoomFilter(room.id);
-                          setCategoryFilter('all');
-                          setView('devices');
-                        }}
-                        className="group overflow-hidden rounded-xl border border-[#E6E8E7] bg-white text-left transition-colors hover:border-[#C5CECC] dark:border-[#262B33] dark:bg-[#181B20] dark:hover:border-[#38414C]"
-                      >
-                        <div className="relative h-32 w-full overflow-hidden bg-[#EAECEB] dark:bg-[#20252C]">
-                          {room.imageUrl ? (
-                            <img
-                              src={room.imageUrl}
-                              alt={room.name}
-                              referrerPolicy="no-referrer"
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-[#8E98A4]">
-                              <DoorOpen className="w-7 h-7" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="p-4">
-                          <h3 className="font-display text-sm font-semibold text-[#171A1D] dark:text-[#EEF0F2] truncate">
-                            {room.name}
-                          </h3>
-                          <p className="mt-1 text-xs text-[#646E78] dark:text-[#8E98A4] tabular-nums">
-                            {onCount} đang bật · {roomDevices.length} thiết bị
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* Priority Devices Grid */}
-              <section>
-                <div className="mb-4 flex items-center justify-between gap-4">
-                  <h2 className="font-display text-lg font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-                    Điều khiển nhanh
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRoomFilter('all');
-                      setView('devices');
-                    }}
-                    className="text-xs font-medium text-[#0E6B6E] hover:underline dark:text-[#38B2AC] whitespace-nowrap"
-                  >
-                    Tất cả {hub.devices.length} thiết bị
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {hub.devices.slice(0, 8).map((device) => (
-                    <DeviceCard
-                      key={device.id}
-                      device={device}
-                      roomName={roomNameById[device.roomId] ?? 'Khác'}
-                      busy={busyDeviceId === device.id}
-                      onToggle={handleToggleDevice}
-                      onOpenDetail={(d) => setSelectedDeviceId(d.id)}
-                    />
-                  ))}
-                </div>
-              </section>
-            </div>
-          ) : view === 'devices' ? (
-            <div className="space-y-6">
-              {/* Filter Toolbar */}
-              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex items-center gap-1 overflow-x-auto rounded-lg bg-[#EAECEB] p-1 dark:bg-[#1B2026]">
-                  <button
-                    type="button"
-                    onClick={() => setRoomFilter('all')}
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                      roomFilter === 'all'
-                        ? 'bg-white text-[#171A1D] shadow-sm dark:bg-[#2A313B] dark:text-[#EEF0F2]'
-                        : 'text-[#646E78] hover:text-[#171A1D] dark:text-[#8E98A4] dark:hover:text-[#EEF0F2]'
+          ) : view === 'home' ? (
+            <div className="space-y-5 sm:space-y-7">
+              {/* Circular Room Selector Row (compact & smooth snap on mobile) */}
+              <nav aria-label="Khu vực trong nhà" className="no-scrollbar flex snap-x items-center gap-3 sm:gap-4 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedRoomId('all')}
+                  className="group flex shrink-0 snap-start flex-col items-center gap-1.5 sm:gap-2 focus-visible:outline-none"
+                >
+                  <span
+                    className={`flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full border transition-all duration-150 active:scale-95 ${
+                      selectedRoomId === 'all'
+                        ? 'border-slate-900 bg-slate-900 text-white shadow-md dark:border-white dark:bg-white dark:text-[#0B0E12]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-300 dark:hover:bg-white/10'
                     }`}
                   >
-                    Tất cả ({hub.devices.length})
-                  </button>
-                  {hub.rooms.map((r) => (
+                    <Home className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
+                  </span>
+                  <span
+                    className={`text-[11px] sm:text-xs font-medium transition-colors ${
+                      selectedRoomId === 'all'
+                        ? 'text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    Tất cả
+                  </span>
+                </button>
+
+                {hub.rooms.map((room) => {
+                  const Icon = getRoomIcon(room);
+                  const active = selectedRoomId === room.id;
+                  return (
                     <button
-                      key={r.id}
+                      key={room.id}
                       type="button"
-                      onClick={() => setRoomFilter(r.id)}
-                      className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                        roomFilter === r.id
-                          ? 'bg-white text-[#171A1D] shadow-sm dark:bg-[#2A313B] dark:text-[#EEF0F2]'
-                          : 'text-[#646E78] hover:text-[#171A1D] dark:text-[#8E98A4] dark:hover:text-[#EEF0F2]'
-                      }`}
+                      onClick={() => setSelectedRoomId(room.id)}
+                      className="group flex shrink-0 snap-start flex-col items-center gap-1.5 sm:gap-2 focus-visible:outline-none"
                     >
-                      {r.name}
+                      <span
+                        className={`flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full border transition-all duration-150 active:scale-95 ${
+                          active
+                            ? 'border-slate-900 bg-slate-900 text-white shadow-md dark:border-white dark:bg-white dark:text-[#0B0E12]'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-300 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <Icon className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
+                      </span>
+                      <span
+                        className={`text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'text-slate-900 dark:text-white font-semibold'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {shortenRoomLabel(room.name)}
+                      </span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
 
-                <div className="flex items-center gap-2.5">
-                  <div className="relative flex-1 md:w-56">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7E8790]" />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Tìm thiết bị, ID..."
-                      className="w-full rounded-lg border border-[#DCE1DF] bg-white py-2 pl-9 pr-3 text-sm text-[#171A1D] focus:border-[#0E6B6E] focus:outline-none dark:border-[#2C333C] dark:bg-[#181B20] dark:text-[#EEF0F2]"
-                    />
-                  </div>
-                  <select
-                    value={categoryFilter}
-                    onChange={(e) => setCategoryFilter(e.target.value as DeviceCategory | 'all')}
-                    aria-label="Lọc theo loại thiết bị"
-                    className="rounded-lg border border-[#DCE1DF] bg-white px-3 py-2 text-sm text-[#171A1D] focus:border-[#0E6B6E] focus:outline-none dark:border-[#2C333C] dark:bg-[#181B20] dark:text-[#EEF0F2]"
-                  >
-                    <option value="all">Mọi loại</option>
-                    {(Object.keys(CATEGORY_LABELS) as DeviceCategory[]).map((cat) => (
-                      <option key={cat} value={cat}>
-                        {CATEGORY_LABELS[cat]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {filteredDevices.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#D3D8D6] bg-white p-10 text-center dark:border-[#2E3540] dark:bg-[#181B20]">
-                  <p className="text-sm font-medium text-[#171A1D] dark:text-[#EEF0F2]">
-                    Không tìm thấy thiết bị phù hợp
-                  </p>
-                  <p className="mt-1 text-xs text-[#646E78] dark:text-[#8E98A4]">
-                    Thử đổi bộ lọc phòng hoặc thêm thiết bị Tuya mới.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRoomFilter('all');
-                      setCategoryFilter('all');
-                      setSearchQuery('');
-                    }}
-                    className="mt-4 rounded-lg border border-[#DCE1DF] px-3.5 py-2 text-xs font-medium text-[#171A1D] hover:bg-[#F4F6F5] dark:border-[#2C333C] dark:text-[#EEF0F2] dark:hover:bg-[#22272F]"
-                  >
-                    Xóa bộ lọc
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {filteredDevices.map((device) => (
-                    <DeviceCard
-                      key={device.id}
-                      device={device}
-                      roomName={roomNameById[device.roomId] ?? 'Khác'}
-                      busy={busyDeviceId === device.id}
-                      onToggle={handleToggleDevice}
-                      onOpenDetail={(d) => setSelectedDeviceId(d.id)}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : view === 'rooms' ? (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="text-sm text-[#646E78] dark:text-[#8E98A4]">
-                  Sắp xếp thiết bị Tuya theo từng khu vực để bật tắt tập trung dễ dàng.
-                </p>
                 <button
                   type="button"
                   onClick={() => setAddRoomOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE1DF] bg-white px-4 py-2 text-xs font-semibold text-[#171A1D] hover:bg-[#F4F6F5] dark:border-[#2C333C] dark:bg-[#181B20] dark:text-[#EEF0F2] dark:hover:bg-[#22272F] whitespace-nowrap"
+                  aria-label="Thêm khu vực"
+                  className="group flex shrink-0 snap-start flex-col items-center gap-1.5 sm:gap-2 focus-visible:outline-none"
                 >
-                  <Plus className="w-4 h-4" />
-                  Thêm phòng
+                  <span className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full border border-dashed border-slate-300 bg-transparent text-slate-500 transition-colors active:scale-95 hover:border-amber-500 hover:text-amber-600 dark:border-white/20 dark:text-slate-400 dark:hover:border-amber-400 dark:hover:text-amber-300">
+                    <Plus className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
+                  </span>
+                  <span className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Thêm
+                  </span>
                 </button>
-              </div>
+              </nav>
 
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                {hub.rooms.map((room) => {
-                  const roomDevices = hub.devices.filter((d) => d.roomId === room.id);
-                  const activeCount = roomDevices.filter((d) => d.category !== 'sensor' && d.isOn).length;
-                  return (
-                    <div
-                      key={room.id}
-                      className="overflow-hidden rounded-xl border border-[#E6E8E7] bg-white dark:border-[#262B33] dark:bg-[#181B20]"
-                    >
-                      <div className="relative h-44 w-full bg-[#EAECEB] dark:bg-[#20252C]">
-                        {room.imageUrl ? (
-                          <img
-                            src={room.imageUrl}
-                            alt={room.name}
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[#8E98A4]">
-                            <DoorOpen className="w-10 h-10" />
-                          </div>
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
-                        <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between text-white">
-                          <div>
-                            <h3 className="font-display text-lg font-semibold">{room.name}</h3>
-                            <p className="text-xs text-white/80">
-                              {room.floor} · {activeCount}/{roomDevices.length} đang bật
-                            </p>
-                          </div>
-                          {hub.rooms.length > 1 && (
-                            <button
-                              type="button"
-                              aria-label={`Xóa phòng ${room.name}`}
-                              onClick={async () => {
-                                try {
-                                  const res = await api.deleteRoom(room.id);
-                                  setHub(res.state);
-                                  showToast(`Đã xóa phòng ${room.name}.`);
-                                } catch (err) {
-                                  showToast(
-                                    err instanceof Error ? err.message : 'Không thể xóa phòng.',
-                                    'error'
-                                  );
-                                }
-                              }}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-black/35 text-white hover:bg-black/55"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-4 p-5">
-                        <p className="text-sm text-[#646E78] dark:text-[#8E98A4] truncate">
-                          {room.description}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRoomFilter(room.id);
-                            setCategoryFilter('all');
-                            setView('devices');
-                          }}
-                          className="text-xs font-semibold text-[#0E6B6E] hover:underline dark:text-[#38B2AC] whitespace-nowrap shrink-0"
-                        >
-                          Mở thiết bị
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : view === 'scenes' ? (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="text-sm text-[#646E78] dark:text-[#8E98A4]">
-                  Kết hợp nhiều lệnh Tuya DP thành một nút chạm nhanh cho thói quen hàng ngày.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setAddSceneOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE1DF] bg-white px-4 py-2 text-xs font-semibold text-[#171A1D] hover:bg-[#F4F6F5] dark:border-[#2C333C] dark:bg-[#181B20] dark:text-[#EEF0F2] dark:hover:bg-[#22272F] whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4" />
-                  Tạo kịch bản
-                </button>
-              </div>
+              {/* Panoramic Hero Room Panel with Tactile 2-Button Tiles */}
+              <section className="relative overflow-hidden rounded-[24px] sm:rounded-[28px] border border-slate-200/80 shadow-[0_18px_40px_rgba(15,23,42,0.08)] dark:border-white/10 dark:shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
+                {/* Atmospheric Background Image */}
+                <img
+                  src={heroImageUrl}
+                  alt={selectedRoom ? selectedRoom.name : 'Toàn bộ khu vực'}
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                {/* Theme-aware Architectural Veil (Airy Frost in Light, Moody Cinema in Dark) */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#F8FAFC]/94 via-[#F8FAFC]/78 to-[#F8FAFC]/52 dark:from-[#080B10]/90 dark:via-[#080B10]/58 dark:to-[#080B10]/38"
+                />
 
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                {hub.scenes.map((scene) => (
-                  <div
-                    key={scene.id}
-                    className="flex flex-col justify-between rounded-xl border border-[#E6E8E7] bg-white p-6 dark:border-[#262B33] dark:bg-[#181B20]"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex items-center gap-3.5">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EBF3F3] text-[#0E6B6E] dark:bg-[#1B2B2C] dark:text-[#38B2AC]">
-                            <SceneIcon icon={scene.icon} className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-display text-base font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
-                              {scene.name}
-                            </h3>
-                            <p className="mt-0.5 text-xs text-[#646E78] dark:text-[#8E98A4]">
-                              {scene.lastRunAt
-                                ? `Chạy gần nhất: ${formatTimeRelative(scene.lastRunAt)}`
-                                : `${scene.actions.length} hành động`}
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          aria-label={`Xóa kịch bản ${scene.name}`}
-                          onClick={async () => {
-                            try {
-                              const res = await api.deleteScene(scene.id);
-                              setHub(res.state);
-                              showToast(`Đã xóa kịch bản "${scene.name}".`);
-                            } catch (err) {
-                              showToast(
-                                err instanceof Error ? err.message : 'Không thể xóa kịch bản.',
-                                'error'
-                              );
-                            }
-                          }}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#7E8790] hover:bg-[#F2F4F3] hover:text-[#B42318] dark:hover:bg-[#232830]"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <p className="mt-3 text-sm text-[#646E78] dark:text-[#8E98A4]">
-                        {scene.description}
-                      </p>
-
-                      <ul className="mt-4 divide-y divide-[#F0F2F1] border-t border-[#F0F2F1] text-xs text-[#4C5660] dark:divide-[#232830] dark:border-[#232830] dark:text-[#A4B0BC]">
-                        {scene.actions.map((act, idx) => (
-                          <li key={`${scene.id}-${idx}`} className="py-2">
-                            {act.summary}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="mt-5 pt-2">
+                {/* Hero Inner Content */}
+                <div className="relative flex min-h-[300px] sm:min-h-[340px] flex-col items-center justify-between gap-6 p-5 sm:p-8">
+                  {anyConnected && (
+                    <div className="hidden sm:flex w-full items-center justify-end">
                       <button
                         type="button"
-                        disabled={runningSceneId === scene.id}
-                        onClick={() => handleRunScene(scene.id)}
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#0E6B6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0A5558] disabled:opacity-50 dark:bg-[#2CA5A8] dark:text-[#0E1315]"
+                        disabled={syncing}
+                        onClick={() => handleSyncTuya('auto')}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-300/80 bg-white/80 px-3 text-xs font-semibold text-slate-800 backdrop-blur-md transition-colors hover:bg-white disabled:opacity-50 dark:border-white/20 dark:bg-black/35 dark:text-white dark:hover:bg-black/50"
                       >
-                        <Play className="w-3.5 h-3.5" />
-                        {runningSceneId === scene.id ? 'Đang kích hoạt...' : 'Chạy kịch bản'}
+                        <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                        Đồng bộ
                       </button>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : view === 'automations' ? (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="text-sm text-[#646E78] dark:text-[#8E98A4]">
-                  Lên lịch bật/tắt tự động theo giờ và các ngày trong tuần.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setAddAutoOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE1DF] bg-white px-4 py-2 text-xs font-semibold text-[#171A1D] hover:bg-[#F4F6F5] dark:border-[#2C333C] dark:bg-[#181B20] dark:text-[#EEF0F2] dark:hover:bg-[#22272F] whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4" />
-                  Thêm lịch hẹn
-                </button>
-              </div>
+                  )}
 
-              <div className="divide-y divide-[#ECEFED] rounded-xl border border-[#E6E8E7] bg-white dark:divide-[#232830] dark:border-[#262B33] dark:bg-[#181B20]">
-                {hub.automations.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-[#646E78] dark:text-[#8E98A4]">
-                    Chưa có lịch hẹn tự động nào.
-                  </div>
-                ) : (
-                  hub.automations.map((auto) => (
-                    <div
-                      key={auto.id}
-                      className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-baseline gap-3">
-                          <span className="font-mono text-base font-medium text-[#0E6B6E] dark:text-[#38B2AC] tabular-nums">
-                            {auto.time ?? '--:--'}
-                          </span>
-                          <h3 className="font-display text-sm font-semibold text-[#171A1D] dark:text-[#EEF0F2] truncate">
-                            {auto.name}
-                          </h3>
-                        </div>
-                        <p className="mt-1 text-xs text-[#646E78] dark:text-[#8E98A4]">
-                          {auto.conditionText} · {auto.actionSummary}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-3 shrink-0">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={auto.enabled}
-                          aria-label={auto.enabled ? `Tắt ${auto.name}` : `Bật ${auto.name}`}
-                          onClick={async () => {
-                            try {
-                              const res = await api.toggleAutomation(auto.id, !auto.enabled);
-                              setHub(res.state);
-                            } catch (err) {
-                              showToast(
-                                err instanceof Error ? err.message : 'Không thể cập nhật lịch.',
-                                'error'
-                              );
-                            }
-                          }}
-                          className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-150 ${
-                            auto.enabled
-                              ? 'bg-[#0E6B6E] dark:bg-[#2CA5A8]'
-                              : 'bg-[#D6DADC] dark:bg-[#2E3540]'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-150 ${
-                              auto.enabled ? 'translate-x-5' : 'translate-x-0'
-                            }`}
-                          />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label={`Xóa lịch ${auto.name}`}
-                          onClick={async () => {
-                            try {
-                              const res = await api.deleteAutomation(auto.id);
-                              setHub(res.state);
-                              showToast(`Đã xóa "${auto.name}".`);
-                            } catch (err) {
-                              showToast(
-                                err instanceof Error ? err.message : 'Không thể xóa lịch.',
-                                'error'
-                              );
-                            }
-                          }}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#7E8790] hover:bg-[#F2F4F3] hover:text-[#B42318] dark:hover:bg-[#232830]"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                  {/* Centered Live Clock */}
+                  <div className="flex flex-col items-center justify-center py-2 text-center select-none">
+                    <div className="font-display text-5xl sm:text-6xl font-bold tracking-tight text-slate-900 tabular-nums drop-shadow-xs dark:text-white dark:drop-shadow-[0_4px_20px_rgba(0,0,0,0.45)]">
+                      {now.toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false,
+                      })}
                     </div>
-                  ))
-                )}
-              </div>
+                    <p className="mt-1.5 text-xs sm:text-sm font-medium capitalize text-slate-700 dark:text-white/80">
+                      {now.toLocaleDateString('vi-VN', {
+                        weekday: 'long',
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                      })}
+                    </p>
+                  </div>
+
+                  {/* Primary Compact 2-Button Tactile Switch Grid */}
+                  {primaryChannels.length > 0 ? (
+                    <div
+                      className={`grid gap-2.5 sm:gap-3 ${
+                        primaryChannels.length <= 2
+                          ? 'mx-auto grid-cols-2 w-full sm:max-w-[420px]'
+                          : 'w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+                      }`}
+                    >
+                      {primaryChannels.map((channel) => (
+                        <TactileSwitchTile
+                          key={channel.key}
+                          channel={channel}
+                          customLabel={channelLabels[channel.key]}
+                          boardBadge={
+                            selectedRoomId === 'all' && primaryChannels.length > 2
+                              ? roomById[channel.device.roomId]?.name
+                              : undefined
+                          }
+                          busy={busyDeviceId === channel.device.id}
+                          onToggle={(d, cmds) => {
+                            void handleSendCommands(d.id, cmds);
+                          }}
+                          onRenameChannel={handleRenameChannel}
+                          onOpenDetail={(d) => setSelectedDeviceId(d.id)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white/75 p-6 text-center backdrop-blur-md dark:border-white/20 dark:bg-black/30">
+                      <p className="text-sm font-medium text-slate-800 dark:text-white/90">
+                        Chưa gán công tắc 2 nút cho khu vực này
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setView('settings');
+                          setSettingsTab('connect');
+                        }}
+                        className="mt-2.5 text-xs font-semibold text-amber-700 hover:underline dark:text-amber-300"
+                      >
+                        Vào Cấu hình để đồng bộ Tuya
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </section>
             </div>
           ) : view === 'esp32' ? (
             <Esp32StudioView
@@ -1084,8 +669,8 @@ export default function App() {
                 try {
                   const res = await api.addDevice(payload);
                   setHub(res.state);
-                  showToast(`Đã thêm "${res.device.name}" vào danh sách thiết bị.`);
-                  setView('devices');
+                  showToast(`Đã thêm "${res.device.name}" vào hệ thống.`);
+                  setView('home');
                 } catch (err) {
                   showToast(
                     err instanceof Error ? err.message : 'Không thể thêm thiết bị ESP32-C3.',
@@ -1095,37 +680,317 @@ export default function App() {
               }}
             />
           ) : (
-            <TuyaConnectView
-              connection={connection}
-              lastSyncedAt={hub.lastSyncedAt}
-              recentCommands={hub.recentCommands}
-              syncing={syncing}
-              onSync={handleSyncTuya}
-              onQrSessionChange={(qrSession) => {
-                setConnection((prev) => (prev ? { ...prev, qrSession } : prev));
-                if (qrSession.connected) {
-                  showToast('Đã đăng nhập Tuya bằng QR thành công!');
-                } else {
-                  showToast('Đã ngắt phiên đăng nhập QR.');
-                }
-              }}
-              onOpenAddById={() => {
-                setAddDeviceMode('cloud');
-                setAddDeviceOpen(true);
-              }}
-              onResetDemo={async () => {
-                try {
-                  const fresh = await api.resetDemoState();
-                  setHub(fresh);
-                  showToast('Đã khôi phục dữ liệu mẫu ban đầu.');
-                } catch (err) {
-                  showToast(
-                    err instanceof Error ? err.message : 'Không thể khôi phục dữ liệu.',
-                    'error'
+            <div className="space-y-6">
+              {/* Settings Tabs */}
+              <div className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white p-1.5 dark:border-white/10 dark:bg-[#12161D]">
+                {(
+                  [
+                    { id: 'connect', label: 'Kết nối Tuya' },
+                    { id: 'scenes', label: 'Kịch bản' },
+                    { id: 'automations', label: 'Lịch hẹn' },
+                    { id: 'rooms', label: 'Khu vực' },
+                  ] as const
+                ).map((tab) => {
+                  const active = settingsTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSettingsTab(tab.id)}
+                      className={`flex-1 rounded-xl px-2.5 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-slate-900 text-white dark:bg-amber-400 dark:text-[#0A0D12]'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
                   );
-                }
-              }}
-            />
+                })}
+              </div>
+
+              {settingsTab === 'connect' && (
+                <TuyaConnectView
+                  connection={connection}
+                  lastSyncedAt={hub.lastSyncedAt}
+                  recentCommands={hub.recentCommands}
+                  syncing={syncing}
+                  onSync={handleSyncTuya}
+                  onQrSessionChange={(qrSession) => {
+                    setConnection((prev) => (prev ? { ...prev, qrSession } : prev));
+                    if (qrSession.connected) {
+                      showToast('Đã đăng nhập Tuya bằng QR thành công!');
+                    } else {
+                      showToast('Đã ngắt phiên đăng nhập QR.');
+                    }
+                  }}
+                  onOpenAddById={() => {
+                    setAddDeviceMode('cloud');
+                    setAddDeviceOpen(true);
+                  }}
+                  onResetDemo={async () => {
+                    try {
+                      const fresh = await api.resetDemoState();
+                      setHub(fresh);
+                      showToast('Đã khôi phục dữ liệu mẫu ban đầu.');
+                    } catch (err) {
+                      showToast(
+                        err instanceof Error ? err.message : 'Không thể khôi phục dữ liệu.',
+                        'error'
+                      );
+                    }
+                  }}
+                />
+              )}
+
+              {settingsTab === 'scenes' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      Kết hợp nhiều nút bật/tắt thành một chạm nhanh.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAddSceneOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Tạo kịch bản
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {hub.scenes.map((scene) => (
+                      <div
+                        key={scene.id}
+                        className="flex flex-col justify-between rounded-[20px] border border-slate-200/85 bg-white p-5 dark:border-white/10 dark:bg-[#12161D]"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-700 dark:bg-amber-400/12 dark:text-amber-300">
+                                <SceneIcon icon={scene.icon} className="h-5 w-5" />
+                              </span>
+                              <div>
+                                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                                  {scene.name}
+                                </h3>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  {scene.lastRunAt
+                                    ? `Chạy: ${formatTimeRelative(scene.lastRunAt)}`
+                                    : `${scene.actions.length} hành động`}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Xóa kịch bản ${scene.name}`}
+                              onClick={async () => {
+                                try {
+                                  const res = await api.deleteScene(scene.id);
+                                  setHub(res.state);
+                                  showToast(`Đã xóa kịch bản "${scene.name}".`);
+                                } catch (err) {
+                                  showToast(
+                                    err instanceof Error ? err.message : 'Không thể xóa kịch bản.',
+                                    'error'
+                                  );
+                                }
+                              }}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-white/10"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                          <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
+                            {scene.description}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={runningSceneId === scene.id}
+                          onClick={() => handleRunScene(scene.id)}
+                          className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-[#0A0D12]"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          {runningSceneId === scene.id ? 'Đang chạy...' : 'Chạy kịch bản'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {settingsTab === 'automations' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      Tự động bật/tắt công tắc theo khung giờ hàng ngày.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAddAutoOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Thêm lịch hẹn
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 rounded-[20px] border border-slate-200/85 bg-white dark:divide-white/[0.06] dark:border-white/10 dark:bg-[#12161D]">
+                    {hub.automations.length === 0 ? (
+                      <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                        Chưa có lịch hẹn nào.
+                      </div>
+                    ) : (
+                      hub.automations.map((auto) => (
+                        <div
+                          key={auto.id}
+                          className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-baseline gap-3">
+                              <span className="font-mono text-base font-semibold text-amber-600 dark:text-amber-300 tabular-nums">
+                                {auto.time ?? '--:--'}
+                              </span>
+                              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                {auto.name}
+                              </h3>
+                            </div>
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                              {auto.conditionText} · {auto.actionSummary}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={auto.enabled}
+                              aria-label={auto.enabled ? `Tắt ${auto.name}` : `Bật ${auto.name}`}
+                              onClick={async () => {
+                                try {
+                                  const res = await api.toggleAutomation(auto.id, !auto.enabled);
+                                  setHub(res.state);
+                                } catch (err) {
+                                  showToast(
+                                    err instanceof Error ? err.message : 'Không thể cập nhật lịch.',
+                                    'error'
+                                  );
+                                }
+                              }}
+                              className={`relative inline-flex h-6.5 w-11.5 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                                auto.enabled
+                                  ? 'bg-amber-500 dark:bg-amber-400'
+                                  : 'bg-slate-300 dark:bg-white/15'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform ${
+                                  auto.enabled ? 'translate-x-5' : 'translate-x-0'
+                                }`}
+                              />
+                            </button>
+
+                            <button
+                              type="button"
+                              aria-label={`Xóa lịch ${auto.name}`}
+                              onClick={async () => {
+                                try {
+                                  const res = await api.deleteAutomation(auto.id);
+                                  setHub(res.state);
+                                  showToast(`Đã xóa "${auto.name}".`);
+                                } catch (err) {
+                                  showToast(
+                                    err instanceof Error ? err.message : 'Không thể xóa lịch.',
+                                    'error'
+                                  );
+                                }
+                              }}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-white/10"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {settingsTab === 'rooms' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      Quản lý các khu vực hiển thị trên thanh chọn tròn.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAddRoomOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Thêm khu vực
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {hub.rooms.map((room) => {
+                      const roomDevices = hub.devices.filter((d) => d.roomId === room.id);
+                      return (
+                        <div
+                          key={room.id}
+                          className="overflow-hidden rounded-[20px] border border-slate-200/85 bg-white dark:border-white/10 dark:bg-[#12161D]"
+                        >
+                          <div className="relative h-32 w-full bg-slate-200 dark:bg-white/[0.04]">
+                            {room.imageUrl && (
+                              <img
+                                src={room.imageUrl}
+                                alt={room.name}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                            <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between text-white">
+                              <div>
+                                <h3 className="font-display text-base font-bold">{room.name}</h3>
+                                <p className="text-xs text-white/80">
+                                  {room.floor} · {roomDevices.length} thiết bị
+                                </p>
+                              </div>
+                              {hub.rooms.length > 1 && (
+                                <button
+                                  type="button"
+                                  aria-label={`Xóa phòng ${room.name}`}
+                                  onClick={async () => {
+                                    try {
+                                      const res = await api.deleteRoom(room.id);
+                                      setHub(res.state);
+                                      if (selectedRoomId === room.id) setSelectedRoomId('all');
+                                      showToast(`Đã xóa phòng ${room.name}.`);
+                                    } catch (err) {
+                                      showToast(
+                                        err instanceof Error ? err.message : 'Không thể xóa phòng.',
+                                        'error'
+                                      );
+                                    }
+                                  }}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-black/40 text-white hover:bg-black/60"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </main>
       </div>
@@ -1146,7 +1011,7 @@ export default function App() {
       {addDeviceOpen && hub && (
         <AddDeviceModal
           rooms={hub.rooms}
-          defaultRoomId={roomFilter !== 'all' ? roomFilter : hub.rooms[0]?.id}
+          defaultRoomId={selectedRoomId !== 'all' ? selectedRoomId : hub.rooms[0]?.id}
           cloudConfigured={Boolean(connection?.configured)}
           initialMode={addDeviceMode}
           onClose={() => setAddDeviceOpen(false)}
@@ -1193,14 +1058,80 @@ export default function App() {
         />
       )}
 
+      {/* Mobile Bottom Navigation Dock */}
+      <nav
+        aria-label="Điều hướng điện thoại"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/85 bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg sm:hidden dark:border-white/10 dark:bg-[#0E1218]/92"
+      >
+        <div className="mx-auto grid max-w-[460px] grid-cols-4 gap-1 px-2 py-1.5">
+          <button
+            type="button"
+            onClick={() => setView('home')}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors active:scale-95 ${
+              view === 'home'
+                ? 'bg-amber-500/14 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <Home className="h-4.5 w-4.5" />
+            <span>Trang chủ</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setView('settings');
+              setSettingsTab('scenes');
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors active:scale-95 ${
+              view === 'settings' && settingsTab === 'scenes'
+                ? 'bg-amber-500/14 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <Sparkles className="h-4.5 w-4.5" />
+            <span>Kịch bản</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setView('esp32')}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors active:scale-95 ${
+              view === 'esp32'
+                ? 'bg-sky-500/14 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <Cpu className="h-4.5 w-4.5" />
+            <span>ESP32-C3</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setView('settings');
+              setSettingsTab('connect');
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors active:scale-95 ${
+              view === 'settings' && settingsTab !== 'scenes'
+                ? 'bg-amber-500/14 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <Settings className="h-4.5 w-4.5" />
+            <span>Cấu hình</span>
+          </button>
+        </div>
+      </nav>
+
       {/* Subtle Toast Notification */}
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
+          className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-4 right-4 z-50 rounded-2xl border px-4 py-3 text-center text-sm font-medium shadow-lg backdrop-blur-md sm:bottom-5 sm:left-auto sm:right-5 sm:text-left ${
             toast.tone === 'error'
-              ? 'border-[#FECDCA] bg-[#FEF3F2] text-[#B42318] dark:border-[#7A271A] dark:bg-[#2A1513] dark:text-[#FDA29B]'
-              : 'border-[#DCE1DF] bg-white text-[#171A1D] dark:border-[#2E3540] dark:bg-[#1C2026] dark:text-[#EEF0F2]'
+              ? 'border-rose-200 bg-rose-50/95 text-rose-700 dark:border-rose-500/35 dark:bg-rose-950/90 dark:text-rose-200'
+              : 'border-slate-200 bg-white/95 text-slate-900 dark:border-white/15 dark:bg-[#141922]/95 dark:text-white'
           }`}
         >
           {toast.message}

@@ -1,0 +1,916 @@
+{
+  "homeName": "MTMN SMART",
+  "rooms": [
+    {
+      "id": "room-living",
+      "name": "Phòng khách",
+      "imageUrl": "/src/assets/images/room_living_modern_1798571189296.jpg",
+      "description": "Không gian sinh hoạt chung và tiếp khách",
+      "floor": "Tầng 1"
+    },
+    {
+      "id": "room-bedroom",
+      "name": "Phòng ngủ",
+      "imageUrl": "/src/assets/images/room_bedroom_calm_1798571191046.jpg",
+      "description": "Ánh sáng dịu nhẹ và kiểm soát nhiệt độ nghỉ ngơi",
+      "floor": "Tầng 1"
+    },
+    {
+      "id": "room-kitchen",
+      "name": "Nhà bếp",
+      "imageUrl": "/src/assets/images/room_kitchen_clean_1798571189185.jpg",
+      "description": "Khu vực nấu nướng và ổ cắm thiết bị công suất",
+      "floor": "Tầng 1"
+    },
+    {
+      "id": "room-workspace",
+      "name": "Phòng làm việc",
+      "imageUrl": "/src/assets/images/room_workspace_studio_1798571192022.jpg",
+      "description": "Góc tập trung với đèn bàn và điều hòa riêng",
+      "floor": "Tầng 2"
+    }
+  ],
+  "devices": [
+    {
+      "id": "mtmn-2ch-living",
+      "name": "MTMN 2CH · Phòng khách",
+      "roomId": "room-living",
+      "category": "switch",
+      "tuyaCategory": "kg",
+      "productName": "Máy Tính Mũi Né 2CH",
+      "online": true,
+      "isOn": false,
+      "source": "local",
+      "powerWatts": 0,
+      "dps": [
+        {
+          "code": "switch_1",
+          "value": false
+        },
+        {
+          "code": "switch_2",
+          "value": false
+        }
+      ],
+      "updatedAt": "2026-12-29T20:36:27.873Z"
+    },
+    {
+      "id": "bf81a4living01lamp",
+      "name": "Đèn trần phòng khách",
+      "roomId": "room-living",
+      "category": "light",
+      "tuyaCategory": "dj",
+      "productName": "Đèn LED RGBCW Tuya",
+      "online": true,
+      "isOn": false,
+      "source": "local",
+      "brightness": 25,
+      "colorTempK": 2928,
+      "colorHex": "#FFE2BA",
+      "powerWatts": 0,
+      "dps": [
+        {
+          "code": "switch_led",
+          "value": false
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 250
+        },
+        {
+          "code": "temp_value_v2",
+          "value": 60
+        }
+      ],
+      "updatedAt": "2026-12-29T20:36:02.179Z"
+    },
+    {
+      "id": "bf81a4living02ac",
+      "name": "Điều hòa phòng khách",
+      "roomId": "room-living",
+      "category": "climate",
+      "tuyaCategory": "kt",
+      "productName": "Bộ điều khiển IR/Wi-Fi",
+      "online": true,
+      "isOn": true,
+      "source": "local",
+      "targetTemp": 26,
+      "currentTemp": 25.5,
+      "humidity": 58,
+      "climateMode": "cool",
+      "powerWatts": 620,
+      "dps": [
+        {
+          "code": "switch",
+          "value": true
+        },
+        {
+          "code": "temp_set",
+          "value": 26
+        },
+        {
+          "code": "mode",
+          "value": "cool"
+        }
+      ],
+      "updatedAt": "2026-12-29T20:36:02.179Z"
+    },
+    {
+      "id": "bf81a4living03curt",
+      "name": "Rèm cửa ban công",
+      "roomId": "room-living",
+      "category": "curtain",
+      "tuyaCategory": "cl",
+      "productName": "Động cơ rèm Zigbee Tuya",
+      "online": true,
+      "isOn": false,
+      "source": "local",
+      "position": 0,
+      "dps": [
+        {
+          "code": "control",
+          "value": "open"
+        },
+        {
+          "code": "percent_control",
+          "value": 0
+        }
+      ],
+      "updatedAt": "2026-12-29T20:36:00.826Z"
+    },
+    {
+      "id": "bf81a4living04sens",
+      "name": "Cảm biến nhiệt ẩm",
+      "roomId": "room-living",
+      "category": "sensor",
+      "tuyaCategory": "wsdcg",
+      "productName": "Cảm biến Zigbee 3.0",
+      "online": true,
+      "isOn": true,
+      "source": "local",
+      "currentTemp": 25.2,
+      "humidity": 56,
+      "battery": 88,
+      "triggered": false,
+      "dps": [
+        {
+          "code": "va_temperature",
+          "value": 252
+        },
+        {
+          "code": "va_humidity",
+          "value": 56
+        },
+        {
+          "code": "battery_percentage",
+          "value": 88
+        }
+      ],
+      "updatedAt": "2026-12-29T20:23:47.252Z"
+    },
+    {
+      "id": "bf81a4bed01lamp",
+      "name": "Đèn ngủ đầu giường",
+      "roomId": "room-bedroom",
+      "category": "light",
+      "tuyaCategory": "dj",
+      "productName": "Đèn thả thông minh",
+      "online": true,
+      "isOn": true,
+      "source": "local",
+      "brightness": 15,
+      "colorTempK": 2800,
+      "colorHex": "#FFC98B",
+      "powerWatts": 3,
+      "dps": [
+        {
+          "code": "switch_led",
+          "value": true
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 150
+        },
+        {
+          "code": "temp_value_v2",
+          "value": 26
+        }
+      ],
+      "updatedAt": "2026-12-29T20:36:02.179Z"
+    },
+    {
+      "id": "bf81a4bed02fan",
+      "name": "Quạt trần phòng ngủ",
+      "roomId": "room-bedroom",
+      "category": "fan",
+      "tuyaCategory": "fs",
+      "productName": "Quạt trần DC Wi-Fi",
+      "online": true,
+      "isOn": false,
+      "source": "local",
+      "fanSpeed": 2,
+      "powerWatts": 0,
+      "dps": [
+        {
+          "code": "switch",
+          "value": false
+        },
+        {
+          "code": "fan_speed_enum",
+          "value": "2"
+        }
+      ],
+      "updatedAt": "2026-12-29T20:23:47.252Z"
+    },
+    {
+      "id": "bf81a4bed03curt",
+      "name": "Rèm chắn sáng",
+      "roomId": "room-bedroom",
+      "category": "curtain",
+      "tuyaCategory": "cl",
+      "productName": "Rèm cuốn tự động Tuya",
+      "online": true,
+      "isOn": false,
+      "source": "local",
+      "position": 15,
+      "dps": [
+        {
+          "code": "control",
+          "value": "close"
+        },
+        {
+          "code": "percent_control",
+          "value": 15
+        }
+      ],
+      "updatedAt": "2026-12-29T20:23:47.252Z"
+    },
+    {
+      "id": "bf81a4kit01led",
+      "name": "Đèn hắt tủ bếp",
+      "roomId": "room-kitchen",
+      "category": "light",
+      "tuyaCategory": "dd",
+      "productName": "LED dây COB 24V Tuya",
+      "online": true,
+      "isOn": false,
+      "source": "local",
+      "brightness": 95,
+      "colorTempK": 3900,
+      "colorHex": "#FFF0D6",
+      "powerWatts": 0,
+      "dps": [
+        {
+          "code": "switch_led",
+          "value": false
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 950
+        },
+        {
+          "code": "temp_value_v2",
+          "value": 315
+        }
+      ],
+      "updatedAt": "2026-12-29T20:36:02.179Z"
+    },
+    {
+      "id": "bf81a4kit02plug",
+      "name": "Ổ cắm máy pha cà phê",
+      "roomId": "room-kitchen",
+      "category": "plug",
+      "tuyaCategory": "cz",
+      "productName": "Ổ cắm đo điện năng 16A",
+      "online": true,
+      "isOn": false,
+      "source": "local",
+      "powerWatts": 0,
+      "dps": [
+        {
+          "code": "switch_1",
+          "value": false
+        },
+        {
+          "code": "cur_power",
+          "value": 0
+        }
+      ],
+      "updatedAt": "2026-12-29T20:23:47.252Z"
+    },
+    {
+      "id": "bf81a4work01lamp",
+      "name": "Đèn bàn làm việc",
+      "roomId": "room-workspace",
+      "category": "light",
+      "tuyaCategory": "dj",
+      "productName": "Đèn bàn chống cận Wi-Fi",
+      "online": true,
+      "isOn": true,
+      "source": "local",
+      "brightness": 95,
+      "colorTempK": 5170,
+      "colorHex": "#F3F7FF",
+      "powerWatts": 19,
+      "dps": [
+        {
+          "code": "switch_led",
+          "value": true
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 950
+        },
+        {
+          "code": "temp_value_v2",
+          "value": 650
+        }
+      ],
+      "updatedAt": "2026-12-29T20:35:59.484Z"
+    },
+    {
+      "id": "bf81a4work02switch",
+      "name": "Công tắc ổ điện bàn",
+      "roomId": "room-workspace",
+      "category": "plug",
+      "tuyaCategory": "cz",
+      "productName": "Ổ cắm thông minh bàn làm việc",
+      "online": true,
+      "isOn": true,
+      "source": "local",
+      "powerWatts": 25,
+      "dps": [
+        {
+          "code": "switch_1",
+          "value": true
+        }
+      ],
+      "updatedAt": "2026-12-29T20:36:41.834Z"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "scene-morning",
+      "name": "Buổi sáng tràn năng lượng",
+      "description": "Mở rèm phòng khách, bật nhẹ đèn bếp và tắt đèn ngủ.",
+      "icon": "sun",
+      "actions": [
+        {
+          "deviceId": "bf81a4living03curt",
+          "commands": [
+            {
+              "code": "percent_control",
+              "value": 100
+            }
+          ],
+          "summary": "Mở rèm ban công 100%"
+        },
+        {
+          "deviceId": "bf81a4bed01lamp",
+          "commands": [
+            {
+              "code": "switch_led",
+              "value": false
+            }
+          ],
+          "summary": "Tắt đèn ngủ"
+        },
+        {
+          "deviceId": "bf81a4kit01led",
+          "commands": [
+            {
+              "code": "switch_led",
+              "value": true
+            },
+            {
+              "code": "bright_value_v2",
+              "value": 950
+            }
+          ],
+          "summary": "Bật đèn hắt tủ bếp 95%"
+        }
+      ],
+      "lastRunAt": "2026-12-29T20:35:55.518Z"
+    },
+    {
+      "id": "scene-focus",
+      "name": "Tập trung làm việc",
+      "description": "Đặt ánh sáng trắng trung tính cho phòng làm việc và bật nguồn bàn.",
+      "icon": "briefcase",
+      "actions": [
+        {
+          "deviceId": "bf81a4work01lamp",
+          "commands": [
+            {
+              "code": "switch_led",
+              "value": true
+            },
+            {
+              "code": "bright_value_v2",
+              "value": 950
+            },
+            {
+              "code": "temp_value_v2",
+              "value": 650
+            }
+          ],
+          "summary": "Đèn bàn 95% · 5200K"
+        },
+        {
+          "deviceId": "bf81a4work02switch",
+          "commands": [
+            {
+              "code": "switch_1",
+              "value": true
+            }
+          ],
+          "summary": "Bật công tắc bàn làm việc"
+        }
+      ],
+      "lastRunAt": "2026-12-29T20:35:59.485Z"
+    },
+    {
+      "id": "scene-cinema",
+      "name": "Thư giãn buổi tối",
+      "description": "Hạ rèm, giảm độ sáng đèn trần xuống 25% ánh vàng ấm.",
+      "icon": "film",
+      "actions": [
+        {
+          "deviceId": "bf81a4living03curt",
+          "commands": [
+            {
+              "code": "percent_control",
+              "value": 0
+            }
+          ],
+          "summary": "Đóng rèm ban công 0%"
+        },
+        {
+          "deviceId": "bf81a4living01lamp",
+          "commands": [
+            {
+              "code": "switch_led",
+              "value": true
+            },
+            {
+              "code": "bright_value_v2",
+              "value": 250
+            },
+            {
+              "code": "temp_value_v2",
+              "value": 60
+            }
+          ],
+          "summary": "Đèn trần 25% · 2900K"
+        }
+      ],
+      "lastRunAt": "2026-12-29T20:36:00.826Z"
+    },
+    {
+      "id": "scene-sleep",
+      "name": "Đi ngủ an tâm",
+      "description": "Tắt toàn bộ đèn sinh hoạt, giữ đèn ngủ dịu và điều hòa 26°C.",
+      "icon": "moon",
+      "actions": [
+        {
+          "deviceId": "bf81a4living01lamp",
+          "commands": [
+            {
+              "code": "switch_led",
+              "value": false
+            }
+          ],
+          "summary": "Tắt đèn phòng khách"
+        },
+        {
+          "deviceId": "bf81a4kit01led",
+          "commands": [
+            {
+              "code": "switch_led",
+              "value": false
+            }
+          ],
+          "summary": "Tắt đèn bếp"
+        },
+        {
+          "deviceId": "bf81a4bed01lamp",
+          "commands": [
+            {
+              "code": "switch_led",
+              "value": true
+            },
+            {
+              "code": "bright_value_v2",
+              "value": 150
+            }
+          ],
+          "summary": "Đèn ngủ dịu 15%"
+        },
+        {
+          "deviceId": "bf81a4living02ac",
+          "commands": [
+            {
+              "code": "temp_set",
+              "value": 26
+            }
+          ],
+          "summary": "Điều hòa phòng khách 26°C"
+        }
+      ],
+      "lastRunAt": "2026-12-29T20:36:02.179Z"
+    }
+  ],
+  "automations": [
+    {
+      "id": "auto-morning-curtain",
+      "name": "Tự mở rèm đón nắng",
+      "enabled": true,
+      "triggerType": "schedule",
+      "time": "06:30",
+      "days": [
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "conditionText": "Vào 06:30 · Thứ 2 đến Thứ 6",
+      "actionSummary": "Chạy kịch bản \"Buổi sáng tràn năng lượng\"",
+      "sceneId": "scene-morning"
+    },
+    {
+      "id": "auto-coffee-morning",
+      "name": "Khởi động máy pha cà phê",
+      "enabled": false,
+      "triggerType": "schedule",
+      "time": "07:00",
+      "days": [
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "CN"
+      ],
+      "conditionText": "Hàng ngày lúc 07:00",
+      "actionSummary": "Bật ổ cắm máy pha cà phê",
+      "targetDeviceId": "bf81a4kit02plug",
+      "targetCommands": [
+        {
+          "code": "switch_1",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "auto-night-off",
+      "name": "Chuyển chế độ ngủ đêm",
+      "enabled": true,
+      "triggerType": "schedule",
+      "time": "23:00",
+      "days": [
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "CN"
+      ],
+      "conditionText": "Hàng ngày lúc 23:00",
+      "actionSummary": "Chạy kịch bản \"Đi ngủ an tâm\"",
+      "sceneId": "scene-sleep"
+    }
+  ],
+  "recentCommands": [
+    {
+      "id": "cmd-my962ju2-zup",
+      "deviceId": "bf81a4work02switch",
+      "deviceName": "Công tắc ổ điện bàn",
+      "commands": [
+        {
+          "code": "switch_1",
+          "value": true
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:41.834Z",
+      "ok": true,
+      "message": "Đã cập nhật trạng thái thiết bị"
+    },
+    {
+      "id": "cmd-my9629in-s3b",
+      "deviceId": "bf81a4work02switch",
+      "deviceName": "Công tắc ổ điện bàn",
+      "commands": [
+        {
+          "code": "switch_1",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:28.463Z",
+      "ok": true,
+      "message": "Đã cập nhật trạng thái thiết bị"
+    },
+    {
+      "id": "cmd-my962929-y9q",
+      "deviceId": "mtmn-2ch-living",
+      "deviceName": "MTMN 2CH · Phòng khách",
+      "commands": [
+        {
+          "code": "switch_2",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:27.873Z",
+      "ok": true,
+      "message": "Đã cập nhật trạng thái thiết bị"
+    },
+    {
+      "id": "cmd-my9628am-558",
+      "deviceId": "mtmn-2ch-living",
+      "deviceName": "MTMN 2CH · Phòng khách",
+      "commands": [
+        {
+          "code": "switch_1",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:26.878Z",
+      "ok": true,
+      "message": "Đã cập nhật trạng thái thiết bị"
+    },
+    {
+      "id": "cmd-my9627g1-19t",
+      "deviceId": "mtmn-2ch-living",
+      "deviceName": "MTMN 2CH · Phòng khách",
+      "commands": [
+        {
+          "code": "switch_1",
+          "value": true
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:25.777Z",
+      "ok": true,
+      "message": "Đã cập nhật trạng thái thiết bị"
+    },
+    {
+      "id": "cmd-my9626y8-tht",
+      "deviceId": "mtmn-2ch-living",
+      "deviceName": "MTMN 2CH · Phòng khách",
+      "commands": [
+        {
+          "code": "switch_1",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:25.136Z",
+      "ok": true,
+      "message": "Đã cập nhật trạng thái thiết bị"
+    },
+    {
+      "id": "cmd-my961p8j-h38",
+      "deviceId": "bf81a4living02ac",
+      "deviceName": "Điều hòa phòng khách",
+      "commands": [
+        {
+          "code": "temp_set",
+          "value": 26
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:02.179Z",
+      "ok": true,
+      "message": "Kịch bản \"Đi ngủ an tâm\""
+    },
+    {
+      "id": "cmd-my961p8j-fh4",
+      "deviceId": "bf81a4bed01lamp",
+      "deviceName": "Đèn ngủ đầu giường",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": true
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 150
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:02.179Z",
+      "ok": true,
+      "message": "Kịch bản \"Đi ngủ an tâm\""
+    },
+    {
+      "id": "cmd-my961p8j-rij",
+      "deviceId": "bf81a4kit01led",
+      "deviceName": "Đèn hắt tủ bếp",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:02.179Z",
+      "ok": true,
+      "message": "Kịch bản \"Đi ngủ an tâm\""
+    },
+    {
+      "id": "cmd-my961p8j-6fv",
+      "deviceId": "bf81a4living01lamp",
+      "deviceName": "Đèn trần phòng khách",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:02.179Z",
+      "ok": true,
+      "message": "Kịch bản \"Đi ngủ an tâm\""
+    },
+    {
+      "id": "cmd-my961o6y-m1d",
+      "deviceId": "bf81a4living01lamp",
+      "deviceName": "Đèn trần phòng khách",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": true
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 250
+        },
+        {
+          "code": "temp_value_v2",
+          "value": 60
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:00.826Z",
+      "ok": true,
+      "message": "Kịch bản \"Thư giãn buổi tối\""
+    },
+    {
+      "id": "cmd-my961o6y-zkw",
+      "deviceId": "bf81a4living03curt",
+      "deviceName": "Rèm cửa ban công",
+      "commands": [
+        {
+          "code": "percent_control",
+          "value": 0
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:36:00.826Z",
+      "ok": true,
+      "message": "Kịch bản \"Thư giãn buổi tối\""
+    },
+    {
+      "id": "cmd-my961n5p-7dt",
+      "deviceId": "bf81a4work02switch",
+      "deviceName": "Công tắc ổ điện bàn",
+      "commands": [
+        {
+          "code": "switch_1",
+          "value": true
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:35:59.485Z",
+      "ok": true,
+      "message": "Kịch bản \"Tập trung làm việc\""
+    },
+    {
+      "id": "cmd-my961n5p-dhz",
+      "deviceId": "bf81a4work01lamp",
+      "deviceName": "Đèn bàn làm việc",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": true
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 950
+        },
+        {
+          "code": "temp_value_v2",
+          "value": 650
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:35:59.485Z",
+      "ok": true,
+      "message": "Kịch bản \"Tập trung làm việc\""
+    },
+    {
+      "id": "cmd-my961k3i-rbj",
+      "deviceId": "bf81a4kit01led",
+      "deviceName": "Đèn hắt tủ bếp",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": true
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 950
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:35:55.518Z",
+      "ok": true,
+      "message": "Kịch bản \"Buổi sáng tràn năng lượng\""
+    },
+    {
+      "id": "cmd-my961k3i-vid",
+      "deviceId": "bf81a4bed01lamp",
+      "deviceName": "Đèn ngủ đầu giường",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:35:55.518Z",
+      "ok": true,
+      "message": "Kịch bản \"Buổi sáng tràn năng lượng\""
+    },
+    {
+      "id": "cmd-my961k3i-0pi",
+      "deviceId": "bf81a4living03curt",
+      "deviceName": "Rèm cửa ban công",
+      "commands": [
+        {
+          "code": "percent_control",
+          "value": 100
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:35:55.518Z",
+      "ok": true,
+      "message": "Kịch bản \"Buổi sáng tràn năng lượng\""
+    },
+    {
+      "id": "cmd-my961j10-3k2",
+      "deviceId": "bf81a4kit01led",
+      "deviceName": "Đèn hắt tủ bếp",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": true
+        },
+        {
+          "code": "bright_value_v2",
+          "value": 950
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:35:54.132Z",
+      "ok": true,
+      "message": "Kịch bản \"Buổi sáng tràn năng lượng\""
+    },
+    {
+      "id": "cmd-my961j10-h0o",
+      "deviceId": "bf81a4bed01lamp",
+      "deviceName": "Đèn ngủ đầu giường",
+      "commands": [
+        {
+          "code": "switch_led",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:35:54.132Z",
+      "ok": true,
+      "message": "Kịch bản \"Buổi sáng tràn năng lượng\""
+    },
+    {
+      "id": "cmd-my961j10-03x",
+      "deviceId": "bf81a4living03curt",
+      "deviceName": "Rèm cửa ban công",
+      "commands": [
+        {
+          "code": "percent_control",
+          "value": 100
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2026-12-29T20:35:54.132Z",
+      "ok": true,
+      "message": "Kịch bản \"Buổi sáng tràn năng lượng\""
+    }
+  ]
+}

@@ -229,8 +229,11 @@ export function mapRawTuyaDevice(raw: RawTuyaDevice, defaultRoomId: string): Sma
   const category = mapTuyaCategory(tuyaCategory);
   const dps = Array.isArray(raw.status) ? raw.status : [];
 
-  const switchVal = getDpValue(dps, 'switch_led', 'switch', 'switch_1', 'Power', 'lock_motor_state');
-  const isOn = typeof switchVal === 'boolean' ? switchVal : false;
+  const switch1Val = getDpValue(dps, 'switch_led', 'switch', 'switch_1', 'Power', 'lock_motor_state');
+  const switch2Val = getDpValue(dps, 'switch_2');
+  const isOn =
+    (typeof switch1Val === 'boolean' && switch1Val) ||
+    (typeof switch2Val === 'boolean' && switch2Val);
 
   const brightRaw = getDpValue(dps, 'bright_value_v2', 'bright_value');
   const brightness =

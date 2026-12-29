@@ -216,6 +216,41 @@ export function DeviceControlDrawer({
             )}
           </div>
 
+          {/* Dual-channel quick toggles for 2-button switches */}
+          {device.dps.some((d) => d.code === 'switch_1') &&
+            device.dps.some((d) => d.code === 'switch_2') && (
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { code: 'switch_1', label: 'Nút 1', sub: device.source === 'local' ? 'GPIO0' : 'DP 1', tone: 'cyan' },
+                  { code: 'switch_2', label: 'Nút 2', sub: device.source === 'local' ? 'GPIO1' : 'DP 2', tone: 'amber' },
+                ].map((ch) => {
+                  const active = device.dps.find((d) => d.code === ch.code)?.value === true;
+                  return (
+                    <button
+                      key={ch.code}
+                      type="button"
+                      disabled={busy || !device.online}
+                      onClick={() =>
+                        onSendCommands(device.id, [{ code: ch.code, value: !active }])
+                      }
+                      className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${
+                        active
+                          ? ch.tone === 'cyan'
+                            ? 'border-[#0284C7]/45 bg-[#E0F4FD] text-[#0C4A6E] dark:border-[#38BDF8]/50 dark:bg-[#0B3B54] dark:text-[#E0F2FE]'
+                            : 'border-[#D97706]/45 bg-[#FEF3D1] text-[#78350F] dark:border-[#FBBF24]/50 dark:bg-[#4A2E08] dark:text-[#FEF3C7]'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'
+                      }`}
+                    >
+                      <p className="font-display text-sm font-bold">{ch.label}</p>
+                      <p className="mt-1 text-xs opacity-80">
+                        {active ? 'Đang bật' : 'Đã tắt'} · {ch.sub}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
           {/* Lighting controls */}
           {device.category === 'light' && (
             <div className="space-y-5">

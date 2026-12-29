@@ -95,21 +95,35 @@ function applyCommandsToLocalDevice(device: SmartDevice, commands: TuyaDpItem[])
       case 'switch_led':
       case 'switch':
       case 'switch_1':
+      case 'switch_2':
       case 'Power':
         if (typeof cmd.value === 'boolean') {
-          updated.isOn = cmd.value;
-          if (!cmd.value && (updated.category === 'fan' || updated.category === 'plug' || updated.category === 'switch' || updated.category === 'light' || updated.category === 'climate')) {
-            updated.powerWatts = 0;
-          } else if (cmd.value && updated.category === 'light') {
-            updated.powerWatts = Number((((updated.brightness ?? 80) / 100) * 18).toFixed(1));
-          } else if (cmd.value && updated.category === 'climate') {
-            updated.powerWatts = 620;
-          } else if (cmd.value && updated.category === 'fan') {
-            updated.powerWatts = (updated.fanSpeed ?? 2) * 16;
-          } else if (cmd.value && updated.category === 'plug') {
-            updated.powerWatts = 850;
-          } else if (cmd.value && updated.category === 'switch') {
-            updated.powerWatts = 45;
+          if (cmd.code === 'switch_1' || cmd.code === 'switch_2') {
+            const ch1 = nextDps.find((dp) => dp.code === 'switch_1')?.value === true;
+            const ch2 = nextDps.find((dp) => dp.code === 'switch_2')?.value === true;
+            updated.isOn = ch1 || ch2;
+            if (!updated.isOn && (updated.category === 'switch' || updated.category === 'plug')) {
+              updated.powerWatts = 0;
+            } else if (updated.category === 'switch') {
+              updated.powerWatts = (ch1 ? 25 : 0) + (ch2 ? 25 : 0);
+            } else if (updated.category === 'plug') {
+              updated.powerWatts = updated.isOn ? 850 : 0;
+            }
+          } else {
+            updated.isOn = cmd.value;
+            if (!cmd.value && (updated.category === 'fan' || updated.category === 'plug' || updated.category === 'switch' || updated.category === 'light' || updated.category === 'climate')) {
+              updated.powerWatts = 0;
+            } else if (cmd.value && updated.category === 'light') {
+              updated.powerWatts = Number((((updated.brightness ?? 80) / 100) * 18).toFixed(1));
+            } else if (cmd.value && updated.category === 'climate') {
+              updated.powerWatts = 620;
+            } else if (cmd.value && updated.category === 'fan') {
+              updated.powerWatts = (updated.fanSpeed ?? 2) * 16;
+            } else if (cmd.value && updated.category === 'plug') {
+              updated.powerWatts = 850;
+            } else if (cmd.value && updated.category === 'switch') {
+              updated.powerWatts = 45;
+            }
           }
         }
         break;
@@ -382,7 +396,10 @@ app.post('/api/devices', async (req: Request, res: Response) => {
       { code: 'bright_value_v2', value: 800 },
       { code: 'temp_value_v2', value: 350 },
     ],
-    switch: [{ code: 'switch_1', value: false }],
+    switch: [
+      { code: 'switch_1', value: false },
+      { code: 'switch_2', value: false },
+    ],
     plug: [
       { code: 'switch_1', value: false },
       { code: 'cur_power', value: 0 },
