@@ -82,38 +82,32 @@ jobs:
 
       - name: Tạo biểu tượng ứng dụng Android từ logo
         run: |
-          set -euo pipefail
-          python3 -m venv .venv-icons
-          .venv-icons/bin/pip install --quiet pillow
-          .venv-icons/bin/python - <<'PY'
-          import os
+          set +e
+          mkdir -p build-icons
+          if [ -f "public/assets/aistudio/logo_b2a870c0.jpg" ]; then
+            if command -v convert >/dev/null 2>&1; then
+              for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+                d="${spec%%:*}"
+                px="${spec##*:}"
+                convert "public/assets/aistudio/logo_b2a870c0.jpg" -resize "${px}x${px}^" -gravity center -extent "${px}x${px}" "build-icons/ic_launcher_${d}.png"
+              done
+              echo "Đã tạo bộ icon PNG bằng ImageMagick."
+            else
+              sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
+              python3 - <<'PY'
           from PIL import Image
-
-          logo_path = 'public/assets/aistudio/logo_b2a870c0.jpg'
-          out_dir = 'build-icons'
-          os.makedirs(out_dir, exist_ok=True)
-          sizes = {
-              'mdpi': 48,
-              'hdpi': 72,
-              'xhdpi': 96,
-              'xxhdpi': 144,
-              'xxxhdpi': 192,
-          }
-          if os.path.exists(logo_path):
-              img = Image.open(logo_path).convert('RGBA')
-              w, h = img.size
-              side = min(w, h)
-              left = (w - side) // 2
-              top = (h - side) // 2
-              cropped = img.crop((left, top, left + side, top + side))
-              for density, px in sizes.items():
-                  resized = cropped.resize((px, px), Image.Resampling.LANCZOS)
-                  resized.save(os.path.join(out_dir, f'ic_launcher_{density}.png'))
-              print('Đã tạo bộ icon PNG từ logo.')
-          else:
-              print('Không tìm thấy logo, bỏ qua bước tạo icon tùy chỉnh.')
+          img = Image.open('public/assets/aistudio/logo_b2a870c0.jpg').convert('RGBA')
+          w, h = img.size
+          s = min(w, h)
+          cropped = img.crop(((w - s) // 2, (h - s) // 2, (w + s) // 2, (h + s) // 2))
+          for d, px in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)]:
+              cropped.resize((px, px), Image.Resampling.LANCZOS).save(f'build-icons/ic_launcher_{d}.png')
+          print('Đã tạo bộ icon PNG bằng python3-pil.')
           PY
-          rm -rf .venv-icons
+            fi
+          else
+            echo "Không tìm thấy logo, dùng icon mặc định."
+          fi
 
       - name: Khởi tạo & đồng bộ dự án Capacitor Android
         env:
@@ -158,11 +152,11 @@ jobs:
 
           mkdir -p ../dist-apk
           if [ "$BUILD_TYPE" = "release" ] && [ -n "${KEYSTORE_B64:-}" ]; then
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon --stacktrace
             APK_SRC="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
             cp "$APK_SRC" ../dist-apk/MayTinhMuiNe-SmartHome-release.apk
           else
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon --stacktrace
             APK_SRC="$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
             cp "$APK_SRC" ../dist-apk/MayTinhMuiNe-SmartHome-debug.apk
           fi
