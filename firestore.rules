@@ -198,7 +198,7 @@ service cloud.firestore {
 
     // 4. Per-User Isolated Collections
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+      allow get: if isOwner(userId) && isValidId(userId) && (resource == null || existing().ownerId == request.auth.uid);
       allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidUserWorkspace(incoming(), userId)

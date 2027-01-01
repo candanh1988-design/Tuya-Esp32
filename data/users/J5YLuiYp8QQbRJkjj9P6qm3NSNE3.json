@@ -1,0 +1,111 @@
+{
+  "homeName": "MTMN SMART",
+  "rooms": [],
+  "devices": [
+    {
+      "ownerId": "J5YLuiYp8QQbRJkjj9P6qm3NSNE3",
+      "name": "WiFi+Bel  3gang",
+      "online": true,
+      "roomId": "unassigned",
+      "productName": "WiFi+Bel  3gang",
+      "category": "switch",
+      "serverUpdatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1798794350,
+        "nanoseconds": 442000000
+      },
+      "id": "eb3d4816df3eb8d6d0voj2",
+      "serverCreatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1798794312,
+        "nanoseconds": 290000000
+      },
+      "source": "tuya_qr",
+      "powerWatts": 50,
+      "isOn": true,
+      "dps": [
+        {
+          "code": "switch_1",
+          "value": true
+        },
+        {
+          "value": true,
+          "code": "switch_2"
+        },
+        {
+          "code": "switch_3",
+          "value": false
+        },
+        {
+          "value": 0,
+          "code": "countdown_1"
+        },
+        {
+          "value": 0,
+          "code": "countdown_2"
+        },
+        {
+          "value": 0,
+          "code": "countdown_3"
+        },
+        {
+          "value": "2",
+          "code": "relay_status"
+        },
+        {
+          "code": "random_time",
+          "value": ""
+        },
+        {
+          "code": "cycle_time",
+          "value": ""
+        },
+        {
+          "value": "",
+          "code": "remote_add"
+        },
+        {
+          "code": "remote_list",
+          "value": "AA=="
+        }
+      ],
+      "tuyaCategory": "tdq",
+      "updatedAt": "2027-01-01T09:16:18.203Z"
+    }
+  ],
+  "scenes": [],
+  "automations": [],
+  "recentCommands": [
+    {
+      "id": "cmd-mycs344b-3oy",
+      "deviceId": "eb3d4816df3eb8d6d0voj2",
+      "deviceName": "WiFi+Bel  3gang",
+      "commands": [
+        {
+          "code": "switch_1",
+          "value": true
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2027-01-01T09:16:18.203Z",
+      "ok": true,
+      "message": "Đã cập nhật trạng thái thiết bị"
+    },
+    {
+      "id": "cmd-mycs32xf-26s",
+      "deviceId": "eb3d4816df3eb8d6d0voj2",
+      "deviceName": "WiFi+Bel  3gang",
+      "commands": [
+        {
+          "code": "switch_1",
+          "value": false
+        }
+      ],
+      "transport": "local",
+      "timestamp": "2027-01-01T09:16:16.659Z",
+      "ok": true,
+      "message": "Đã cập nhật trạng thái thiết bị"
+    }
+  ],
+  "lastSyncedAt": "2027-01-01T09:05:11.664Z"
+}

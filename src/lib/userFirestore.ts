@@ -83,18 +83,25 @@ export async function ensureUserWorkspace(user: User): Promise<void> {
   const userPath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
 
+  let userExists = false;
   try {
     const snap = await getDoc(userRef);
-    if (!snap.exists()) {
+    userExists = snap.exists();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, userPath);
+  }
+
+  if (!userExists) {
+    try {
       await setDoc(userRef, {
         ownerId: uid,
         homeName: 'MTMN SMART',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, userPath);
     }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, userPath);
   }
 
   const privPath = `users/${uid}/private/info`;
@@ -103,9 +110,22 @@ export async function ensureUserWorkspace(user: User): Promise<void> {
   const displayName = user.displayName ? user.displayName.slice(0, 80) : undefined;
   const photoURL = user.photoURL ? user.photoURL.slice(0, 512) : undefined;
 
+  let privData: { email?: string; displayName?: string; photoURL?: string } | null = null;
   try {
     const privSnap = await getDoc(privRef);
-    if (!privSnap.exists()) {
+    if (privSnap.exists()) {
+      privData = privSnap.data() as {
+        email?: string;
+        displayName?: string;
+        photoURL?: string;
+      };
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, privPath);
+  }
+
+  if (!privData) {
+    try {
       await setDoc(
         privRef,
         stripUndefined({
@@ -117,30 +137,27 @@ export async function ensureUserWorkspace(user: User): Promise<void> {
           updatedAt: serverTimestamp(),
         })
       );
-    } else {
-      const existing = privSnap.data() as {
-        email?: string;
-        displayName?: string;
-        photoURL?: string;
-      };
-      if (
-        existing.email !== email ||
-        existing.displayName !== displayName ||
-        existing.photoURL !== photoURL
-      ) {
-        await updateDoc(
-          privRef,
-          stripUndefined({
-            email,
-            displayName,
-            photoURL,
-            updatedAt: serverTimestamp(),
-          })
-        );
-      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, privPath);
     }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, privPath);
+  } else if (
+    privData.email !== email ||
+    privData.displayName !== displayName ||
+    privData.photoURL !== photoURL
+  ) {
+    try {
+      await updateDoc(
+        privRef,
+        stripUndefined({
+          email,
+          displayName,
+          photoURL,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, privPath);
+    }
   }
 }
 

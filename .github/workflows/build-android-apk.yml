@@ -67,11 +67,13 @@ jobs:
       - name: Chấp nhận bản quyền & cài Android SDK platform 35
         run: |
           set -euo pipefail
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null || true
+          set -o pipefail
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Cài đặt thư viện npm
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Biên dịch giao diện web (Vite build)
         env:
@@ -81,8 +83,9 @@ jobs:
       - name: Tạo biểu tượng ứng dụng Android từ logo
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet pillow
-          python3 - <<'PY'
+          python3 -m venv .venv-icons
+          .venv-icons/bin/pip install --quiet pillow
+          .venv-icons/bin/python - <<'PY'
           import os
           from PIL import Image
 
@@ -110,6 +113,7 @@ jobs:
           else:
               print('Không tìm thấy logo, bỏ qua bước tạo icon tùy chỉnh.')
           PY
+          rm -rf .venv-icons
 
       - name: Khởi tạo & đồng bộ dự án Capacitor Android
         env:
