@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { getRedirectResult, signInWithPopup, signInWithRedirect } from 'firebase/auth';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import {
+  getRedirectResult,
+  GoogleAuthProvider,
+  signInWithCredential,
+  signInWithPopup,
+  signInWithRedirect,
+} from 'firebase/auth';
 import { ExternalLink, Server, ShieldCheck } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { getApiBaseUrl, isNativeApp, setApiBaseUrl } from '../lib/api';
@@ -19,6 +27,13 @@ export function AuthGate() {
     let active = true;
     void getRedirectResult(auth).catch((err: unknown) => {
       if (!active) return;
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          'Tên miền localhost chưa được cấp phép trong Firebase Console (Authentication → Authorized domains). Hãy thêm "localhost" hoặc dùng nút đăng nhập qua trình duyệt bên trên.'
+        );
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'Đăng nhập Google thất bại.';
       setErrorMsg(msg);
     });
@@ -27,12 +42,55 @@ export function AuthGate() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!native) return;
+    let cancelled = false;
+    const listenerPromise = CapApp.addListener('appUrlOpen', async ({ url }) => {
+      if (!url || !url.startsWith('com.maytinhmuine.smarthome://auth')) return;
+      await Browser.close().catch(() => {});
+      try {
+        setSigningIn(true);
+        setErrorMsg(null);
+        const parsed = new URL(url);
+        const idToken = parsed.searchParams.get('id_token');
+        const errParam = parsed.searchParams.get('error');
+        if (errParam) {
+          throw new Error(errParam);
+        }
+        if (!idToken) {
+          throw new Error('Không nhận được mã xác thực Google từ trình duyệt.');
+        }
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+        }
+      } finally {
+        if (!cancelled) {
+          setSigningIn(false);
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      void listenerPromise.then((handle) => handle.remove()).catch(() => {});
+    };
+  }, [native]);
+
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     setErrorMsg(null);
     setPopupBlocked(false);
     try {
       if (native) {
+        const base = getApiBaseUrl();
+        if (base) {
+          await Browser.open({ url: `${base}/apk-auth` });
+          setSigningIn(false);
+          return;
+        }
         await signInWithRedirect(auth, googleProvider);
         return;
       }
@@ -48,12 +106,32 @@ export function AuthGate() {
         );
       } else if (code === 'auth/unauthorized-domain') {
         setErrorMsg(
-          'Tên miền hiện tại chưa được cấp phép OAuth. Vui lòng thử lại sau hoặc mở tab chính thức.'
+          native
+            ? 'Tên miền localhost chưa được thêm vào Authorized domains trên Firebase Console. Hãy cập nhật lại server hoặc thêm "localhost" trong Firebase Auth.'
+            : 'Tên miền hiện tại chưa được cấp phép OAuth. Vui lòng thử lại sau hoặc mở tab chính thức.'
         );
       } else {
         setErrorMsg(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
       }
     } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleDirectInAppSignIn = async () => {
+    setSigningIn(true);
+    setErrorMsg(null);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          'Tên miền "localhost" chưa được cấp phép OAuth trong Firebase Console (Authentication → Settings → Authorized domains).'
+        );
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+      }
       setSigningIn(false);
     }
   };
@@ -141,7 +219,16 @@ export function AuthGate() {
           )}
 
           {native && (
-            <div className="pt-1">
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={() => void handleDirectInAppSignIn()}
+                className="mx-auto block text-[11px] font-medium text-slate-400 underline-offset-2 hover:text-slate-600 hover:underline dark:text-slate-500 dark:hover:text-slate-300"
+              >
+                Hoặc đăng nhập trực tiếp trong app (nếu đã cấp phép localhost)
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowServerCfg((v) => !v)}

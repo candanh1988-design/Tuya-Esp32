@@ -52,6 +52,19 @@ if (fs.existsSync(manifestPath)) {
     }
   }
 
+  if (!manifest.includes('android:scheme="com.maytinhmuine.smarthome"')) {
+    manifest = manifest.replace(
+      '</activity>',
+      `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.maytinhmuine.smarthome" android:host="auth" />
+            </intent-filter>
+        </activity>`
+    );
+  }
+
   fs.writeFileSync(manifestPath, manifest, 'utf8');
   console.log('Đã cập nhật AndroidManifest.xml.');
 }

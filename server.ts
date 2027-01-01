@@ -994,6 +994,101 @@ app.delete('/api/automations/:id', (req: Request, res: Response) => {
   res.json({ state });
 });
 
+app.get('/apk-auth', (_req: Request, res: Response) => {
+  const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  let firebaseCfgJson = '{}';
+  try {
+    firebaseCfgJson = fs.readFileSync(cfgPath, 'utf8');
+  } catch {
+    res.status(500).send('Missing firebase-applet-config.json');
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Đăng nhập Google - MÁY TÍNH MŨI NÉ</title>
+    <style>
+      body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0d12;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;padding:20px}
+      .card{width:100%;max-width:400px;background:#12161d;border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+      h1{font-size:18px;margin:0 0 6px}
+      p{font-size:13px;color:#94a3b8;line-height:1.5;margin:0 0 22px}
+      button,a.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;box-sizing:border-box;border:0;border-radius:14px;padding:13px 16px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none}
+      #loginBtn{background:#fff;color:#0f172a}
+      #backBtn{display:none;background:#f59e0b;color:#0f172a;margin-top:12px}
+      #status{margin-top:14px;font-size:12px;color:#cbd5e1;word-break:break-word}
+      .err{color:#fda4af!important}
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>MÁY TÍNH MŨI NÉ</h1>
+      <p>Xác thực tài khoản Google an toàn qua trình duyệt để quay lại ứng dụng Android.</p>
+      <button id="loginBtn" type="button">Tiếp tục đăng nhập Google</button>
+      <a id="backBtn" class="btn" href="#">Quay lại ứng dụng</a>
+      <div id="status"></div>
+    </div>
+    <script type="module">
+      import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+      import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+
+      const firebaseConfig = ${firebaseCfgJson};
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+
+      const statusEl = document.getElementById('status');
+      const loginBtn = document.getElementById('loginBtn');
+      const backBtn = document.getElementById('backBtn');
+
+      function finishWithResult(result) {
+        if (!result) return false;
+        const cred = GoogleAuthProvider.credentialFromResult(result);
+        const idToken = cred && cred.idToken;
+        if (!idToken) {
+          statusEl.className = 'err';
+          statusEl.textContent = 'Không lấy được Google ID Token. Vui lòng thử lại.';
+          return false;
+        }
+        const deepLink = 'com.maytinhmuine.smarthome://auth?id_token=' + encodeURIComponent(idToken);
+        statusEl.className = '';
+        statusEl.textContent = 'Đăng nhập thành công! Đang quay lại ứng dụng...';
+        backBtn.href = deepLink;
+        backBtn.style.display = 'flex';
+        window.location.href = deepLink;
+        return true;
+      }
+
+      getRedirectResult(auth).then(finishWithResult).catch((err) => {
+        statusEl.className = 'err';
+        statusEl.textContent = err?.message || 'Lỗi xác thực Google.';
+      });
+
+      loginBtn.addEventListener('click', async () => {
+        statusEl.className = '';
+        statusEl.textContent = 'Đang mở đăng nhập Google...';
+        try {
+          const res = await signInWithPopup(auth, provider);
+          finishWithResult(res);
+        } catch (err) {
+          const code = err?.code || '';
+          if (code === 'auth/popup-blocked') {
+            await signInWithRedirect(auth, provider);
+          } else {
+            statusEl.className = 'err';
+            statusEl.textContent = err?.message || 'Đăng nhập Google thất bại.';
+          }
+        }
+      });
+    </script>
+  </body>
+</html>`);
+});
+
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
