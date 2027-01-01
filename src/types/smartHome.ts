@@ -145,3 +145,21 @@ export interface TuyaRegionOption {
   label: string;
   host: string;
 }
+
+export interface XiaozhiStatus {
+  configured: boolean;
+  source: 'env' | 'manual' | null;
+  state: 'disconnected' | 'connecting' | 'connected' | 'error';
+  host: string | null;
+  tokenTail: string | null;
+  connectedAt: string | null;
+  lastError: string | null;
+  lastToolCall: {
+    name: string;
+    summary: string;
+    at: string;
+    ok: boolean;
+  } | null;
+  tools: { name: string; description: string }[];
+}
+

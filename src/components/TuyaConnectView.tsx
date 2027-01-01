@@ -19,6 +19,7 @@ import type {
 } from '../types/smartHome';
 import { api } from '../lib/api';
 import { formatTimeRelative } from '../lib/deviceHelpers';
+import { XiaozhiConnectCard } from './XiaozhiConnectCard';
 
 interface TuyaConnectViewProps {
   connection: (TuyaConnectionStatus & { regions: TuyaRegionOption[] }) | null;
@@ -165,6 +166,8 @@ export function TuyaConnectView({
 
   return (
     <div className="space-y-8">
+      <XiaozhiConnectCard />
+
       {/* Method 1: User Code + QR Login (No Access ID / Secret required) */}
       <section className="rounded-xl border border-[#E6E8E7] bg-white p-6 dark:border-[#262B33] dark:bg-[#181B20]">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">

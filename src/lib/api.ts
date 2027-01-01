@@ -6,6 +6,7 @@ import type {
   TuyaDpItem,
   TuyaQrSessionStatus,
   TuyaRegionOption,
+  XiaozhiStatus,
 } from '../types/smartHome';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -159,5 +160,18 @@ export const api = {
   deleteAutomation: (id: string) =>
     requestJson<{ state: HubState }>(`/api/automations/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    }),
+
+  getXiaozhiStatus: () => requestJson<XiaozhiStatus>('/api/xiaozhi/status'),
+
+  connectXiaozhi: (endpointUrl: string) =>
+    requestJson<XiaozhiStatus>('/api/xiaozhi/connect', {
+      method: 'POST',
+      body: JSON.stringify({ endpointUrl }),
+    }),
+
+  disconnectXiaozhi: () =>
+    requestJson<XiaozhiStatus>('/api/xiaozhi/disconnect', {
+      method: 'POST',
     }),
 };

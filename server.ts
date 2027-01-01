@@ -21,6 +21,7 @@ import {
   startQrLogin,
 } from './server/tuyaQrClient.ts';
 import { createInitialHubState, loadHubState, saveHubState } from './server/store.ts';
+import { XiaozhiMcpBridge } from './server/xiaozhiMcp.ts';
 import type {
   AutomationRule,
   DeviceCategory,
@@ -200,7 +201,174 @@ function applyCommandsToLocalDevice(device: SmartDevice, commands: TuyaDpItem[])
   return updated;
 }
 
+async function executeDeviceCommands(deviceId: string, commands: TuyaDpItem[]) {
+  const state = loadHubState();
+  const idx = state.devices.findIndex((d) => d.id === deviceId);
+  if (idx < 0) {
+    return {
+      ok: false as const,
+      status: 404,
+      message: 'Không tìm thấy thiết bị.',
+      transport: 'local' as const,
+      state,
+    };
+  }
+
+  const device = state.devices[idx];
+  const conn = getTuyaConnectionStatus();
+  const qrStatus = getQrSessionStatus();
+  let transport: 'tuya_cloud' | 'tuya_qr' | 'local' = 'local';
+  let ok = true;
+  let message = 'Đã cập nhật trạng thái thiết bị';
+
+  if (device.source === 'tuya_qr' && qrStatus.connected) {
+    try {
+      await sendQrDeviceCommands(device.id, commands);
+      transport = 'tuya_qr';
+      message = 'Đã gửi lệnh qua phiên QR Tuya';
+    } catch (err) {
+      ok = false;
+      transport = 'tuya_qr';
+      message = err instanceof Error ? err.message : 'Gửi lệnh qua phiên QR Tuya thất bại.';
+    }
+  } else if (device.source === 'tuya_cloud' && conn.configured) {
+    try {
+      await sendTuyaDeviceCommands(device.id, commands);
+      transport = 'tuya_cloud';
+      message = 'Đã gửi lệnh tới Tuya Cloud';
+    } catch (err) {
+      ok = false;
+      transport = 'tuya_cloud';
+      message = err instanceof Error ? err.message : 'Gửi lệnh tới Tuya Cloud thất bại.';
+    }
+  }
+
+  if (ok) {
+    state.devices[idx] = applyCommandsToLocalDevice(device, commands);
+  }
+
+  state.recentCommands = [
+    {
+      id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      deviceId: device.id,
+      deviceName: device.name,
+      commands,
+      transport,
+      timestamp: new Date().toISOString(),
+      ok,
+      message,
+    },
+    ...state.recentCommands,
+  ].slice(0, 20);
+
+  saveHubState(state);
+
+  return {
+    ok,
+    status: ok ? 200 : 502,
+    device: state.devices[idx],
+    message,
+    transport,
+    state,
+  };
+}
+
+async function executeSceneById(sceneId: string) {
+  const state = loadHubState();
+  const scene = state.scenes.find((s) => s.id === sceneId);
+  if (!scene) {
+    return {
+      ok: false as const,
+      status: 404,
+      message: 'Không tìm thấy kịch bản.',
+      state,
+    };
+  }
+
+  const conn = getTuyaConnectionStatus();
+  const qrStatus = getQrSessionStatus();
+  for (const action of scene.actions) {
+    const idx = state.devices.findIndex((d) => d.id === action.deviceId);
+    if (idx < 0) continue;
+    const device = state.devices[idx];
+    let ok = true;
+    let transport: 'tuya_cloud' | 'tuya_qr' | 'local' = 'local';
+    let msg = `Kịch bản "${scene.name}"`;
+
+    if (device.source === 'tuya_qr' && qrStatus.connected) {
+      try {
+        await sendQrDeviceCommands(device.id, action.commands);
+        transport = 'tuya_qr';
+      } catch (err) {
+        ok = false;
+        transport = 'tuya_qr';
+        msg = err instanceof Error ? err.message : 'Lỗi gửi lệnh qua phiên QR';
+      }
+    } else if (device.source === 'tuya_cloud' && conn.configured) {
+      try {
+        await sendTuyaDeviceCommands(device.id, action.commands);
+        transport = 'tuya_cloud';
+      } catch (err) {
+        ok = false;
+        transport = 'tuya_cloud';
+        msg = err instanceof Error ? err.message : 'Lỗi gửi lệnh Tuya Cloud';
+      }
+    }
+
+    if (ok) {
+      state.devices[idx] = applyCommandsToLocalDevice(device, action.commands);
+    }
+
+    state.recentCommands = [
+      {
+        id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        deviceId: device.id,
+        deviceName: device.name,
+        commands: action.commands,
+        transport,
+        timestamp: new Date().toISOString(),
+        ok,
+        message: msg,
+      },
+      ...state.recentCommands,
+    ].slice(0, 20);
+  }
+
+  scene.lastRunAt = new Date().toISOString();
+  saveHubState(state);
+  return { ok: true as const, status: 200, scene, state, message: `Đã chạy kịch bản "${scene.name}"` };
+}
+
+const xiaozhiBridge = new XiaozhiMcpBridge({
+  getState: loadHubState,
+  executeDeviceCommands,
+  executeScene: executeSceneById,
+});
+
 // --- API Routes ---
+
+app.get('/api/xiaozhi/status', (_req: Request, res: Response) => {
+  res.json(xiaozhiBridge.getStatus());
+});
+
+app.post('/api/xiaozhi/connect', (req: Request, res: Response) => {
+  const endpointUrl = cleanText(req.body?.endpointUrl, 1024);
+  if (!endpointUrl) {
+    res.status(400).json({ error: 'Vui lòng dán URL MCP Endpoint từ xiaozhi.me.' });
+    return;
+  }
+  try {
+    const status = xiaozhiBridge.connect(endpointUrl, 'manual');
+    res.json(status);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Không thể kết nối Xiaozhi MCP.';
+    res.status(400).json({ error: message });
+  }
+});
+
+app.post('/api/xiaozhi/disconnect', (_req: Request, res: Response) => {
+  res.json(xiaozhiBridge.disconnect());
+});
 
 app.get('/api/tuya/status', (_req: Request, res: Response) => {
   res.json({
@@ -513,67 +681,16 @@ app.post('/api/devices/:id/commands', async (req: Request, res: Response) => {
     return;
   }
 
-  const state = loadHubState();
-  const idx = state.devices.findIndex((d) => d.id === id);
-  if (idx < 0) {
-    res.status(404).json({ error: 'Không tìm thấy thiết bị.' });
+  const result = await executeDeviceCommands(id, commands);
+  if (result.status === 404) {
+    res.status(404).json({ error: result.message });
     return;
   }
-
-  const device = state.devices[idx];
-  const conn = getTuyaConnectionStatus();
-  const qrStatus = getQrSessionStatus();
-  let transport: 'tuya_cloud' | 'tuya_qr' | 'local' = 'local';
-  let ok = true;
-  let message = 'Đã cập nhật trạng thái thiết bị';
-
-  if (device.source === 'tuya_qr' && qrStatus.connected) {
-    try {
-      await sendQrDeviceCommands(device.id, commands);
-      transport = 'tuya_qr';
-      message = 'Đã gửi lệnh qua phiên QR Tuya';
-    } catch (err) {
-      ok = false;
-      transport = 'tuya_qr';
-      message = err instanceof Error ? err.message : 'Gửi lệnh qua phiên QR Tuya thất bại.';
-    }
-  } else if (device.source === 'tuya_cloud' && conn.configured) {
-    try {
-      await sendTuyaDeviceCommands(device.id, commands);
-      transport = 'tuya_cloud';
-      message = 'Đã gửi lệnh tới Tuya Cloud';
-    } catch (err) {
-      ok = false;
-      transport = 'tuya_cloud';
-      message = err instanceof Error ? err.message : 'Gửi lệnh tới Tuya Cloud thất bại.';
-    }
-  }
-
-  if (ok) {
-    state.devices[idx] = applyCommandsToLocalDevice(device, commands);
-  }
-
-  state.recentCommands = [
-    {
-      id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-      deviceId: device.id,
-      deviceName: device.name,
-      commands,
-      transport,
-      timestamp: new Date().toISOString(),
-      ok,
-      message,
-    },
-    ...state.recentCommands,
-  ].slice(0, 20);
-
-  saveHubState(state);
-
-  if (!ok) {
-    res.status(502).json({ error: message, state });
+  if (!result.ok) {
+    res.status(502).json({ error: result.message, state: result.state });
     return;
   }
-  res.json({ device: state.devices[idx], state });
+  res.json({ device: result.device, state: result.state });
 });
 
 app.post('/api/devices/:id/refresh', async (req: Request, res: Response) => {
@@ -688,65 +805,12 @@ app.post('/api/scenes', (req: Request, res: Response) => {
 
 app.post('/api/scenes/:id/run', async (req: Request, res: Response) => {
   const id = String(req.params.id);
-  const state = loadHubState();
-  const scene = state.scenes.find((s) => s.id === id);
-  if (!scene) {
-    res.status(404).json({ error: 'Không tìm thấy kịch bản.' });
+  const result = await executeSceneById(id);
+  if (result.status === 404) {
+    res.status(404).json({ error: result.message });
     return;
   }
-
-  const conn = getTuyaConnectionStatus();
-  const qrStatus = getQrSessionStatus();
-  for (const action of scene.actions) {
-    const idx = state.devices.findIndex((d) => d.id === action.deviceId);
-    if (idx < 0) continue;
-    const device = state.devices[idx];
-    let ok = true;
-    let transport: 'tuya_cloud' | 'tuya_qr' | 'local' = 'local';
-    let msg = `Kịch bản "${scene.name}"`;
-
-    if (device.source === 'tuya_qr' && qrStatus.connected) {
-      try {
-        await sendQrDeviceCommands(device.id, action.commands);
-        transport = 'tuya_qr';
-      } catch (err) {
-        ok = false;
-        transport = 'tuya_qr';
-        msg = err instanceof Error ? err.message : 'Lỗi gửi lệnh qua phiên QR';
-      }
-    } else if (device.source === 'tuya_cloud' && conn.configured) {
-      try {
-        await sendTuyaDeviceCommands(device.id, action.commands);
-        transport = 'tuya_cloud';
-      } catch (err) {
-        ok = false;
-        transport = 'tuya_cloud';
-        msg = err instanceof Error ? err.message : 'Lỗi gửi lệnh Tuya Cloud';
-      }
-    }
-
-    if (ok) {
-      state.devices[idx] = applyCommandsToLocalDevice(device, action.commands);
-    }
-
-    state.recentCommands = [
-      {
-        id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-        deviceId: device.id,
-        deviceName: device.name,
-        commands: action.commands,
-        transport,
-        timestamp: new Date().toISOString(),
-        ok,
-        message: msg,
-      },
-      ...state.recentCommands,
-    ].slice(0, 20);
-  }
-
-  scene.lastRunAt = new Date().toISOString();
-  saveHubState(state);
-  res.json({ scene, state });
+  res.json({ scene: result.scene, state: result.state });
 });
 
 app.delete('/api/scenes/:id', (req: Request, res: Response) => {
@@ -837,6 +901,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Tuya Home server listening on http://localhost:${PORT}`);
+    xiaozhiBridge.startFromEnv();
   });
 }
 
