@@ -87,9 +87,46 @@ export function AuthGate() {
       if (native) {
         const base = getApiBaseUrl();
         if (base) {
-          await Browser.open({ url: `${base}/apk-auth` });
-          setSigningIn(false);
-          return;
+          let portalReady = false;
+          let portalStatus: number | null = null;
+          try {
+            const controller = new AbortController();
+            const timer = window.setTimeout(() => controller.abort(), 4500);
+            const checkRes = await fetch(`${base}/apk-auth`, {
+              method: 'GET',
+              cache: 'no-store',
+              signal: controller.signal,
+            });
+            window.clearTimeout(timer);
+            portalStatus = checkRes.status;
+            portalReady = checkRes.ok;
+          } catch {
+            portalReady = false;
+          }
+
+          if (portalReady) {
+            await Browser.open({ url: `${base}/apk-auth` });
+            setSigningIn(false);
+            return;
+          }
+
+          try {
+            await signInWithRedirect(auth, googleProvider);
+            return;
+          } catch (redirectErr) {
+            const code = (redirectErr as { code?: string })?.code ?? '';
+            if (code === 'auth/unauthorized-domain') {
+              const reason =
+                portalStatus === 404
+                  ? `Máy chủ ${base} chưa được Publish (HTTP 404).`
+                  : `Không kết nối được cổng đăng nhập tại ${base}.`;
+              setErrorMsg(
+                `${reason} Để đăng nhập trực tiếp trong APK, hãy vào Firebase Console → Authentication → Settings → Authorized domains và thêm "localhost", hoặc Publish máy chủ AI Studio trước.`
+              );
+              return;
+            }
+            throw redirectErr;
+          }
         }
         await signInWithRedirect(auth, googleProvider);
         return;
@@ -107,7 +144,7 @@ export function AuthGate() {
       } else if (code === 'auth/unauthorized-domain') {
         setErrorMsg(
           native
-            ? 'Tên miền localhost chưa được thêm vào Authorized domains trên Firebase Console. Hãy cập nhật lại server hoặc thêm "localhost" trong Firebase Auth.'
+            ? 'Tên miền "localhost" chưa được thêm vào Authorized domains trên Firebase Console (Authentication → Settings → Authorized domains).'
             : 'Tên miền hiện tại chưa được cấp phép OAuth. Vui lòng thử lại sau hoặc mở tab chính thức.'
         );
       } else {

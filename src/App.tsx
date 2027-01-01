@@ -199,11 +199,32 @@ export default function App() {
     setLoadError(null);
     try {
       await ensureUserWorkspace(user);
-      const [fsData, serverState, statusData] = await Promise.all([
-        loadUserSmartHome(user.uid),
+      const fsData = await loadUserSmartHome(user.uid);
+      const [serverResult, statusResult] = await Promise.allSettled([
         api.getState(),
         api.getTuyaStatus(),
       ]);
+
+      const serverState = serverResult.status === 'fulfilled' ? serverResult.value : null;
+      const statusData: TuyaConnectionStatus & { regions: TuyaRegionOption[] } =
+        statusResult.status === 'fulfilled'
+          ? statusResult.value
+          : {
+              configured: false,
+              hasUid: false,
+              region: 'sg',
+              regionLabel: 'Singapore (Cục bộ)',
+              endpointHost: '',
+              accessIdMasked: null,
+              qrSession: {
+                connected: false,
+                username: null,
+                endpointHost: null,
+                connectedAt: null,
+                expiresAtMs: null,
+              },
+              regions: [],
+            };
 
       const fsHasData =
         fsData.state.rooms.length > 0 ||
@@ -211,11 +232,16 @@ export default function App() {
         fsData.state.scenes.length > 0 ||
         fsData.state.automations.length > 0;
 
-      if (fsHasData) {
-        const hydrated = await api.hydrateState(fsData.state);
-        setHub(hydrated);
+      if (serverState) {
+        if (fsHasData) {
+          const hydrated = await api.hydrateState(fsData.state).catch(() => fsData.state);
+          setHub(hydrated);
+        } else {
+          setHub(serverState);
+        }
       } else {
-        setHub(serverState);
+        setHub(fsData.state);
+        showToast('Máy chủ API chưa trực tuyến — đang dùng dữ liệu Firestore.', 'info');
       }
       setChannelLabels(fsData.channelLabels);
       setConnection(statusData);
@@ -226,7 +252,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, showToast]);
 
   useEffect(() => {
     if (authReady && user) {
