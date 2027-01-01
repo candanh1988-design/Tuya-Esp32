@@ -27,6 +27,19 @@ export const CATEGORY_TUYA_CODES: Record<DeviceCategory, string> = {
 export const DAY_OPTIONS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export function getSwitchDpCode(device: SmartDevice): string {
+  const candidates =
+    device.category === 'light'
+      ? ['switch_led', 'switch', 'switch_1']
+      : device.category === 'lock'
+        ? ['lock_motor_state', 'switch']
+        : ['switch_1', 'switch', 'switch_led', 'Power'];
+
+  for (const code of candidates) {
+    if (device.dps.some((dp) => dp.code === code)) {
+      return code;
+    }
+  }
+
   switch (device.category) {
     case 'light':
       return 'switch_led';

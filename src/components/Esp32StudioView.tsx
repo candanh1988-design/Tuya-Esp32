@@ -5,10 +5,14 @@ import {
   Copy,
   Cpu,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
   Plus,
   Terminal,
 } from 'lucide-react';
 import type { DeviceCategory, Room } from '../types/smartHome';
+import { Esp32WebFlasher } from './Esp32WebFlasher';
 
 interface Esp32StudioViewProps {
   rooms: Room[];
@@ -53,8 +57,8 @@ const TEMPLATES: Esp32Template[] = [
     defaultPins: [
       { key: 'RELAY_1', role: 'Relay kênh 1 (SRD-05VDC)', gpio: 0, note: 'MMBT2222A, Active HIGH · lệch 80ms' },
       { key: 'RELAY_2', role: 'Relay kênh 2 (SRD-05VDC)', gpio: 1, note: 'MMBT2222A, Active HIGH · lệch 80ms' },
-      { key: 'TOUCH_1', role: 'Cảm ứng TTP223 kênh 1', gpio: 3, note: 'Debounce 80ms · khóa nhiễu LED 120ms · giữ 5s reset' },
-      { key: 'TOUCH_2', role: 'Cảm ứng TTP223 kênh 2', gpio: 4, note: 'Debounce 80ms · khóa nhiễu LED 120ms' },
+      { key: 'TOUCH_1', role: 'Cảm ứng TTP223 kênh 1', gpio: 3, note: 'Debounce 80ms · khóa nhiễu LED 260ms · giữ 5s reset' },
+      { key: 'TOUCH_2', role: 'Cảm ứng TTP223 kênh 2', gpio: 4, note: 'Debounce 80ms · khóa nhiễu LED 260ms' },
       { key: 'LED_1', role: 'LED trạng thái kênh 1', gpio: 5, note: 'Tâm vòng cảm ứng (3V3)' },
       { key: 'LED_2', role: 'LED trạng thái kênh 2', gpio: 6, note: 'Tâm vòng cảm ứng (3V3)' },
       { key: 'LED_ONBOARD', role: 'LED onboard SuperMini', gpio: 8, note: 'Active LOW · báo mạng khi test bàn' },
@@ -160,8 +164,11 @@ type CodeTab = 'config' | 'main' | 'commands';
 export function Esp32StudioView({ rooms, onRegisterDevice }: Esp32StudioViewProps) {
   const [templateId, setTemplateId] = useState<string>(TEMPLATES[0].id);
   const [deviceName, setDeviceName] = useState<string>('Máy Tính Mũi Né 2CH');
-  const [roomId, setRoomId] = useState<string>(rooms[0]?.id ?? '');
-  const [productId, setProductId] = useState<string>('xxxxxxxxxxxxxxxx');
+  const [roomId, setRoomId] = useState<string>(rooms[0]?.id ?? 'unassigned');
+  const [productId, setProductId] = useState<string>('42durix2zcw9dtu7');
+  const [licenseUuid, setLicenseUuid] = useState<string>('');
+  const [licenseAuthKey, setLicenseAuthKey] = useState<string>('');
+  const [showAuthKey, setShowAuthKey] = useState<boolean>(false);
   const [serialPort, setSerialPort] = useState<string>('/dev/ttyUSB0');
   const [authMethod, setAuthMethod] = useState<AuthMethod>('cli');
   const [codeTab, setCodeTab] = useState<CodeTab>('commands');
@@ -208,6 +215,8 @@ export function Esp32StudioView({ rooms, onRegisterDevice }: Esp32StudioViewProp
   }, [activePins]);
 
   const sanitizedPid = productId.trim() || 'xxxxxxxxxxxxxxxx';
+  const sanitizedUuid = licenseUuid.trim() || 'uuidxxxxxxxxxxxxxxxx';
+  const sanitizedAuthKey = licenseAuthKey.trim() || 'keyxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
   const sanitizedPort = serialPort.trim() || '/dev/ttyUSB0';
 
   const tuyaConfigHeader = useMemo(() => {
@@ -234,7 +243,7 @@ export function Esp32StudioView({ rooms, onRegisterDevice }: Esp32StudioViewProp
 /* Cặp license dành riêng cho TuyaOpen (không dùng license TuyaOS thường) */
 ${
   authMethod === 'header'
-    ? `#define TUYA_OPENSDK_UUID      "uuidxxxxxxxxxxxxxxxx"\n#define TUYA_OPENSDK_AUTHKEY   "keyxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"`
+    ? `#define TUYA_OPENSDK_UUID      "${sanitizedUuid}"\n#define TUYA_OPENSDK_AUTHKEY   "${sanitizedAuthKey}"`
     : `/* Bạn đang chọn cấp quyền bằng ${authMethod === 'cli' ? 'Serial CLI (tuya> auth)' : 'tyutool authorize'} sau khi nạp firmware */`
 }
 
@@ -246,7 +255,7 @@ ${dpDefs}
 
 #endif /* _TUYA_CONFIG_H_ */
 `;
-  }, [activePins, template, deviceName, sanitizedPid, authMethod]);
+  }, [activePins, template, deviceName, sanitizedPid, sanitizedUuid, sanitizedAuthKey, authMethod]);
 
   const appMainCode = useMemo(() => {
     const relayPin = activePins.find((p) => p.key === 'RELAY_1')?.gpio ?? 4;
@@ -344,12 +353,12 @@ ${activePins
       authMethod === 'cli'
         ? `# Bước 5: Ghi license TuyaOpen qua Serial Monitor
 tos.py monitor -p ${sanitizedPort} -b 115200
-# Khi thấy dấu nhắc tuya> gõ lệnh sau (thay bằng license thật của bạn):
-tuya> auth uuidxxxxxxxxxxxxxxxx keyxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+# Khi thấy dấu nhắc tuya> gõ lệnh sau:
+tuya> auth ${sanitizedUuid} ${sanitizedAuthKey}
 tuya> auth-read`
         : authMethod === 'tyutool'
           ? `# Bước 5: Ghi license TuyaOpen bằng công cụ tyutool
-tyutool authorize -p ${sanitizedPort} --uuid <TUYA_OPEN_UUID> --authkey <TUYA_OPEN_AUTHKEY>`
+tyutool authorize -p ${sanitizedPort} --uuid ${sanitizedUuid} --authkey ${sanitizedAuthKey}`
           : `# Bước 5: License đã được nhúng trong include/tuya_config.h
 # Sau khi nạp xong chỉ cần mở Serial Monitor để theo dõi ghép nối:
 tos.py monitor -p ${sanitizedPort} -b 115200`;
@@ -367,7 +376,7 @@ tos.py build
 tos.py flash -p ${sanitizedPort}
 
 ${authStep}`;
-  }, [authMethod, sanitizedPort]);
+  }, [authMethod, sanitizedPort, sanitizedUuid, sanitizedAuthKey]);
 
   const activeCodeContent =
     codeTab === 'config'
@@ -410,7 +419,7 @@ ${authStep}`;
     try {
       await onRegisterDevice({
         name: deviceName.trim() || template.productName,
-        roomId: roomId || rooms[0]?.id || '',
+        roomId: roomId || rooms[0]?.id || 'unassigned',
         category: template.category,
         productName: `${template.productName} (TuyaOpen)`,
       });
@@ -449,7 +458,7 @@ ${authStep}`;
 
           <button
             type="button"
-            disabled={registering || rooms.length === 0}
+            disabled={registering}
             onClick={handleRegister}
             className="inline-flex items-center gap-2 rounded-lg bg-[#0E6B6E] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0A5558] disabled:opacity-50 dark:bg-[#2CA5A8] dark:text-[#0E1315] whitespace-nowrap shrink-0"
           >
@@ -514,6 +523,7 @@ ${authStep}`;
                     onChange={(e) => setRoomId(e.target.value)}
                     className="w-full rounded-lg border border-[#DCE1DF] bg-white px-3 py-2 text-sm text-[#171A1D] focus:border-[#0E6B6E] focus:outline-none dark:border-[#2C333C] dark:bg-[#1C2026] dark:text-[#EEF0F2]"
                   >
+                    {rooms.length === 0 && <option value="unassigned">Chưa phân phòng</option>}
                     {rooms.map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.name}
@@ -575,6 +585,53 @@ ${authStep}`;
                   ))}
                 </div>
               </div>
+
+              <div className="space-y-3 rounded-lg border border-[#E6E8E7] bg-[#F9FAFA] p-3.5 dark:border-[#262B33] dark:bg-[#14171C]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#171A1D] dark:text-[#EEF0F2]">
+                    <KeyRound className="w-3.5 h-3.5 text-[#0E6B6E] dark:text-[#38B2AC]" />
+                    Khóa License TuyaOpen (UUID &amp; AuthKey)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAuthKey((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0E6B6E] hover:underline dark:text-[#38B2AC]"
+                  >
+                    {showAuthKey ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    {showAuthKey ? 'Ẩn key' : 'Hiện key'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#646E78] dark:text-[#8E98A4]">
+                      TuyaOpen UUID
+                    </label>
+                    <input
+                      type="text"
+                      value={licenseUuid}
+                      onChange={(e) => setLicenseUuid(e.target.value)}
+                      placeholder="uuidxxxxxxxxxxxxxxxx"
+                      className="w-full rounded-lg border border-[#DCE1DF] bg-white px-2.5 py-1.5 font-mono text-xs text-[#171A1D] focus:border-[#0E6B6E] focus:outline-none dark:border-[#2C333C] dark:bg-[#1C2026] dark:text-[#EEF0F2]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#646E78] dark:text-[#8E98A4]">
+                      TuyaOpen AuthKey
+                    </label>
+                    <input
+                      type={showAuthKey ? 'text' : 'password'}
+                      value={licenseAuthKey}
+                      onChange={(e) => setLicenseAuthKey(e.target.value)}
+                      placeholder="keyxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                      className="w-full rounded-lg border border-[#DCE1DF] bg-white px-2.5 py-1.5 font-mono text-xs text-[#171A1D] focus:border-[#0E6B6E] focus:outline-none dark:border-[#2C333C] dark:bg-[#1C2026] dark:text-[#EEF0F2]"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#646E78] dark:text-[#8E98A4]">
+                  Nhập cặp <strong>TuyaOpen UUID + AuthKey</strong> lấy từ{' '}
+                  <code className="font-mono">iot.tuya.com</code> (mục Product → Hardware Development → TuyaOpen License) để tự động điền vào lệnh nạp / <code className="font-mono">tuya_config.h</code>. Hệ thống không tự sinh được khóa này vì khóa phải do máy chủ Tuya cấp phát.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -635,8 +692,14 @@ ${authStep}`;
           </div>
         </section>
 
-        {/* Right: Code / Command Generator */}
+        {/* Right: Direct USB Web Serial Flasher + Code / Command Generator */}
         <section className="lg:col-span-7 flex flex-col gap-6">
+          <Esp32WebFlasher
+            licenseUuid={licenseUuid}
+            licenseAuthKey={licenseAuthKey}
+            deviceName={deviceName || template.productName}
+          />
+
           <div className="flex flex-1 flex-col rounded-xl border border-[#E6E8E7] bg-white p-6 dark:border-[#262B33] dark:bg-[#181B20]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1 rounded-lg bg-[#F1F3F2] p-1 dark:bg-[#1C2026]">
@@ -722,8 +785,8 @@ ${authStep}`;
                 },
                 {
                   num: '04',
-                  title: 'Biên dịch, nạp firmware và cấp quyền license',
-                  desc: 'Chạy tos.py build → tos.py flash -p <CỔNG_USB>. Sau đó ghi UUID/AuthKey qua Serial CLI (tuya> auth ...) hoặc công cụ tyutool authorize.',
+                  title: 'Biên dịch, nạp firmware và cấp quyền license trực tiếp',
+                  desc: 'Nạp file .bin trực tiếp ngay tại mục "Nạp trực tiếp vào bo ESP32-C3 qua USB" phía trên (hoặc chạy tos.py build / flash), sau đó bấm "Ghi UUID & AuthKey vào board" ở tab Ghi License & Serial.',
                 },
                 {
                   num: '05',

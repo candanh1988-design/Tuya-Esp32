@@ -1,0 +1,186 @@
+name: Build Máy Tính Mũi Né (Android APK)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - 'firebase-applet-config.json'
+      - 'scripts/configure-android.mjs'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Loại APK (debug = cài trực tiếp không cần keystore; release = ký bằng keystore nếu có)'
+        required: false
+        default: 'debug'
+        type: choice
+        options:
+          - 'debug'
+          - 'release'
+      api_base_url:
+        description: 'URL máy chủ Backend API (vd: https://your-app.run.app; để trống sẽ dùng mặc định)'
+        required: false
+        default: ''
+      capacitor_server_url:
+        description: 'Tùy chọn: URL Web trực tiếp nếu muốn APK tải thẳng trang web thay vì gói dist cục bộ'
+        required: false
+        default: ''
+      version_name:
+        description: 'Phiên bản ứng dụng (mặc định: 1.0.0)'
+        required: false
+        default: '1.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Tải mã nguồn dự án
+        uses: actions/checkout@v4
+
+      - name: Cài đặt Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cài đặt Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Thiết lập Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Chấp nhận bản quyền & cài Android SDK platform 35
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Cài đặt thư viện npm
+        run: npm install --no-audit --no-fund
+
+      - name: Biên dịch giao diện web (Vite build)
+        env:
+          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.VITE_API_BASE_URL || '' }}
+        run: npm run build
+
+      - name: Tạo biểu tượng ứng dụng Android từ logo
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+
+          logo_path = 'public/assets/aistudio/logo_b2a870c0.jpg'
+          out_dir = 'build-icons'
+          os.makedirs(out_dir, exist_ok=True)
+          sizes = {
+              'mdpi': 48,
+              'hdpi': 72,
+              'xhdpi': 96,
+              'xxhdpi': 144,
+              'xxxhdpi': 192,
+          }
+          if os.path.exists(logo_path):
+              img = Image.open(logo_path).convert('RGBA')
+              w, h = img.size
+              side = min(w, h)
+              left = (w - side) // 2
+              top = (h - side) // 2
+              cropped = img.crop((left, top, left + side, top + side))
+              for density, px in sizes.items():
+                  resized = cropped.resize((px, px), Image.Resampling.LANCZOS)
+                  resized.save(os.path.join(out_dir, f'ic_launcher_{density}.png'))
+              print('Đã tạo bộ icon PNG từ logo.')
+          else:
+              print('Không tìm thấy logo, bỏ qua bước tạo icon tùy chỉnh.')
+          PY
+
+      - name: Khởi tạo & đồng bộ dự án Capacitor Android
+        env:
+          CAPACITOR_SERVER_URL: ${{ github.event.inputs.capacitor_server_url || '' }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_NAME: ${{ github.event.inputs.version_name || '1.0.0' }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${CAPACITOR_SERVER_URL:-}" ]; then
+            node -e '
+              const fs = require("node:fs");
+              const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+              cfg.server = cfg.server || {};
+              cfg.server.url = process.env.CAPACITOR_SERVER_URL.trim();
+              fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");
+            '
+          fi
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+          if [ -n "${KEYSTORE_B64:-}" ] && [ "${{ github.event.inputs.build_type || 'debug' }}" = "release" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$GITHUB_WORKSPACE/release.keystore"
+            export ANDROID_KEYSTORE_PATH="$GITHUB_WORKSPACE/release.keystore"
+          fi
+
+          node scripts/configure-android.mjs
+
+      - name: Biên dịch file APK bằng Gradle
+        env:
+          BUILD_TYPE: ${{ github.event.inputs.build_type || 'debug' }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+
+          mkdir -p ../dist-apk
+          if [ "$BUILD_TYPE" = "release" ] && [ -n "${KEYSTORE_B64:-}" ]; then
+            ./gradlew assembleRelease --no-daemon
+            APK_SRC="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+            cp "$APK_SRC" ../dist-apk/MayTinhMuiNe-SmartHome-release.apk
+          else
+            ./gradlew assembleDebug --no-daemon
+            APK_SRC="$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
+            cp "$APK_SRC" ../dist-apk/MayTinhMuiNe-SmartHome-debug.apk
+          fi
+
+          ls -lh ../dist-apk
+
+      - name: Ghi tóm tắt bản build APK
+        env:
+          BUILD_TYPE: ${{ github.event.inputs.build_type || 'debug' }}
+          VERSION_NAME: ${{ github.event.inputs.version_name || '1.0.0' }}
+        run: |
+          {
+            echo "### MÁY TÍNH MŨI NÉ — Android APK Build"
+            echo "- **App ID:** \`com.maytinhmuine.smarthome\`"
+            echo "- **Loại build:** \`${BUILD_TYPE}\`"
+            echo "- **Phiên bản:** \`${VERSION_NAME} (build #${GITHUB_RUN_NUMBER})\`"
+            echo "- **Tải APK:** Mở mục **Artifacts** bên dưới trang workflow này và tải \`maytinhmuine-smarthome-apk\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tải lên file APK (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: maytinhmuine-smarthome-apk
+          path: dist-apk/*.apk
+          retention-days: 30

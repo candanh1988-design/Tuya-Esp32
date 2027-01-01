@@ -114,11 +114,6 @@ void esp32c3_hw_set_relay(uint8_t channel, bool on)
 #endif
     uint8_t idx = channel - 1;
     s_target_state[idx] = on;
-
-    /* Cập nhật ngay LED kênh khi không ở chế độ nháy ghép nối */
-    if (s_net_state != HW_NET_PAIRING) {
-        hw_write_channel_led(idx, on);
-    }
 }
 
 bool esp32c3_hw_get_relay(uint8_t channel)
@@ -131,12 +126,7 @@ bool esp32c3_hw_get_relay(uint8_t channel)
 void esp32c3_hw_set_net_state(esp32c3_net_state_t state)
 {
     s_net_state = state;
-    if (state == HW_NET_CONNECTED) {
-        hw_write_onboard_led(true);
-        hw_write_channel_led(0, s_target_state[0]);
-        hw_write_channel_led(1, s_target_state[1]);
-        esp32c3_hw_apply_wifi_tx_power_limit();
-    } else if (state == HW_NET_PAIRING) {
+    if (state == HW_NET_CONNECTED || state == HW_NET_PAIRING) {
         esp32c3_hw_apply_wifi_tx_power_limit();
     }
 }
@@ -182,8 +172,9 @@ static void esp32c3_hw_task(void *arg)
 #if !(defined(ENABLE_RELAY_2) && (ENABLE_RELAY_2 == 1))
             if (i == 1) continue;
 #endif
-            /* Chỉ bỏ qua phát hiện chạm mới khi đang trong blanking window; nếu đang giữ lâu để reset thì vẫn đếm tiếp */
-            if (in_touch_blank && touch_ms[i] == 0) {
+            /* Xóa xung nhiễu ngắn khi relay/LED vừa chuyển trạng thái; vẫn giữ đếm nếu đang giữ lâu để reset */
+            if (in_touch_blank && touch_ms[i] < 500) {
+                touch_ms[i] = 0;
                 continue;
             }
 

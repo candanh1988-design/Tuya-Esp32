@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { auth } from '../firebase';
 import type {
   DeviceCategory,
   HubState,
@@ -9,14 +11,74 @@ import type {
   XiaozhiStatus,
 } from '../types/smartHome';
 
+const API_BASE_STORAGE_KEY = 'mtmn_api_base_url';
+export const DEFAULT_REMOTE_API_URL =
+  'https://ais-pre-kz423cpfma33punlewoqe3-232218698499.asia-southeast1.run.app';
+
+export function isNativeApp(): boolean {
+  try {
+    if (Capacitor.isNativePlatform()) return true;
+  } catch {
+    // ignore
+  }
+  if (typeof window !== 'undefined') {
+    return window.location.protocol === 'capacitor:' || window.location.protocol === 'ionic:';
+  }
+  return false;
+}
+
+function normalizeBaseUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, '');
+}
+
+export function getApiBaseUrl(): string {
+  const envUrl = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL || '');
+  if (typeof window !== 'undefined') {
+    const saved = normalizeBaseUrl(window.localStorage.getItem(API_BASE_STORAGE_KEY) || '');
+    if (saved) return saved;
+  }
+  if (envUrl) return envUrl;
+  return isNativeApp() ? DEFAULT_REMOTE_API_URL : '';
+}
+
+export function setApiBaseUrl(url: string): string {
+  const normalized = normalizeBaseUrl(url);
+  if (typeof window !== 'undefined') {
+    if (normalized) {
+      window.localStorage.setItem(API_BASE_STORAGE_KEY, normalized);
+    } else {
+      window.localStorage.removeItem(API_BASE_STORAGE_KEY);
+    }
+  }
+  return getApiBaseUrl();
+}
+
+function resolveApiUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  const base = getApiBaseUrl();
+  if (!base) return url;
+  return `${base}${url.startsWith('/') ? url : `/${url}`}`;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-    ...init,
-  });
+  const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+  let res: Response;
+  try {
+    res = await fetch(resolveApiUrl(url), {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new Error(
+      isNativeApp()
+        ? 'Không kết nối được tới máy chủ API. Hãy kiểm tra địa chỉ máy chủ hoặc kết nối mạng.'
+        : 'Không kết nối được tới máy chủ.'
+    );
+  }
   const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
   if (!res.ok) {
     throw new Error(data.error || `Yêu cầu thất bại (HTTP ${res.status}).`);
@@ -29,6 +91,12 @@ export const api = {
     requestJson<TuyaConnectionStatus & { regions: TuyaRegionOption[] }>('/api/tuya/status'),
 
   getState: () => requestJson<HubState>('/api/state'),
+
+  hydrateState: (state: Partial<HubState>) =>
+    requestJson<HubState>('/api/state/hydrate', {
+      method: 'POST',
+      body: JSON.stringify(state),
+    }),
 
   syncTuya: (defaultRoomId?: string, mode: 'auto' | 'openapi' | 'qr' = 'auto') =>
     requestJson<{ syncedCount: number; transport: 'tuya_cloud' | 'tuya_qr'; state: HubState }>(

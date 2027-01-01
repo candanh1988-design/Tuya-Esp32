@@ -7,4 +7,8 @@ coverage/
 .env*
 !.env.example
 firmware/esp32c3-tuya/include/tuya_secrets.local.h
-
+android/
+dist-apk/
+build-icons/
+*.keystore
+*.jks

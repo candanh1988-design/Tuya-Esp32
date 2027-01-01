@@ -21,6 +21,7 @@ import {
   startQrLogin,
 } from './server/tuyaQrClient.ts';
 import { createInitialHubState, loadHubState, saveHubState } from './server/store.ts';
+import { getAuthUid, requireFirebaseAuth } from './server/firebaseAuth.ts';
 import { XiaozhiMcpBridge } from './server/xiaozhiMcp.ts';
 import type {
   AutomationRule,
@@ -35,7 +36,27 @@ const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 
 app.disable('x-powered-by');
-app.use(express.json({ limit: '128kb' }));
+app.use(express.json({ limit: '512kb' }));
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (
+    origin === 'https://localhost' ||
+    origin === 'http://localhost' ||
+    origin === 'capacitor://localhost' ||
+    origin === 'ionic://localhost'
+  ) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+app.use('/api', requireFirebaseAuth);
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{2,64}$/;
 const SAFE_DP_CODE_REGEX = /^[a-zA-Z0-9_]{1,48}$/;
@@ -97,16 +118,26 @@ function applyCommandsToLocalDevice(device: SmartDevice, commands: TuyaDpItem[])
       case 'switch':
       case 'switch_1':
       case 'switch_2':
+      case 'switch_3':
+      case 'switch_4':
       case 'Power':
         if (typeof cmd.value === 'boolean') {
-          if (cmd.code === 'switch_1' || cmd.code === 'switch_2') {
+          if (
+            cmd.code === 'switch_1' ||
+            cmd.code === 'switch_2' ||
+            cmd.code === 'switch_3' ||
+            cmd.code === 'switch_4'
+          ) {
             const ch1 = nextDps.find((dp) => dp.code === 'switch_1')?.value === true;
             const ch2 = nextDps.find((dp) => dp.code === 'switch_2')?.value === true;
-            updated.isOn = ch1 || ch2;
+            const ch3 = nextDps.find((dp) => dp.code === 'switch_3')?.value === true;
+            const ch4 = nextDps.find((dp) => dp.code === 'switch_4')?.value === true;
+            updated.isOn = ch1 || ch2 || ch3 || ch4;
             if (!updated.isOn && (updated.category === 'switch' || updated.category === 'plug')) {
               updated.powerWatts = 0;
             } else if (updated.category === 'switch') {
-              updated.powerWatts = (ch1 ? 25 : 0) + (ch2 ? 25 : 0);
+              updated.powerWatts =
+                (ch1 ? 25 : 0) + (ch2 ? 25 : 0) + (ch3 ? 25 : 0) + (ch4 ? 25 : 0);
             } else if (updated.category === 'plug') {
               updated.powerWatts = updated.isOn ? 850 : 0;
             }
@@ -201,8 +232,8 @@ function applyCommandsToLocalDevice(device: SmartDevice, commands: TuyaDpItem[])
   return updated;
 }
 
-async function executeDeviceCommands(deviceId: string, commands: TuyaDpItem[]) {
-  const state = loadHubState();
+async function executeDeviceCommands(userUid: string, deviceId: string, commands: TuyaDpItem[]) {
+  const state = loadHubState(userUid);
   const idx = state.devices.findIndex((d) => d.id === deviceId);
   if (idx < 0) {
     return {
@@ -216,14 +247,14 @@ async function executeDeviceCommands(deviceId: string, commands: TuyaDpItem[]) {
 
   const device = state.devices[idx];
   const conn = getTuyaConnectionStatus();
-  const qrStatus = getQrSessionStatus();
+  const qrStatus = getQrSessionStatus(userUid);
   let transport: 'tuya_cloud' | 'tuya_qr' | 'local' = 'local';
   let ok = true;
   let message = 'Đã cập nhật trạng thái thiết bị';
 
   if (device.source === 'tuya_qr' && qrStatus.connected) {
     try {
-      await sendQrDeviceCommands(device.id, commands);
+      await sendQrDeviceCommands(userUid, device.id, commands);
       transport = 'tuya_qr';
       message = 'Đã gửi lệnh qua phiên QR Tuya';
     } catch (err) {
@@ -261,7 +292,7 @@ async function executeDeviceCommands(deviceId: string, commands: TuyaDpItem[]) {
     ...state.recentCommands,
   ].slice(0, 20);
 
-  saveHubState(state);
+  saveHubState(userUid, state);
 
   return {
     ok,
@@ -273,8 +304,8 @@ async function executeDeviceCommands(deviceId: string, commands: TuyaDpItem[]) {
   };
 }
 
-async function executeSceneById(sceneId: string) {
-  const state = loadHubState();
+async function executeSceneById(userUid: string, sceneId: string) {
+  const state = loadHubState(userUid);
   const scene = state.scenes.find((s) => s.id === sceneId);
   if (!scene) {
     return {
@@ -286,7 +317,7 @@ async function executeSceneById(sceneId: string) {
   }
 
   const conn = getTuyaConnectionStatus();
-  const qrStatus = getQrSessionStatus();
+  const qrStatus = getQrSessionStatus(userUid);
   for (const action of scene.actions) {
     const idx = state.devices.findIndex((d) => d.id === action.deviceId);
     if (idx < 0) continue;
@@ -297,7 +328,7 @@ async function executeSceneById(sceneId: string) {
 
     if (device.source === 'tuya_qr' && qrStatus.connected) {
       try {
-        await sendQrDeviceCommands(device.id, action.commands);
+        await sendQrDeviceCommands(userUid, device.id, action.commands);
         transport = 'tuya_qr';
       } catch (err) {
         ok = false;
@@ -335,29 +366,58 @@ async function executeSceneById(sceneId: string) {
   }
 
   scene.lastRunAt = new Date().toISOString();
-  saveHubState(state);
+  saveHubState(userUid, state);
   return { ok: true as const, status: 200, scene, state, message: `Đã chạy kịch bản "${scene.name}"` };
 }
 
+let activeXiaozhiOwnerUid: string | null = null;
+
 const xiaozhiBridge = new XiaozhiMcpBridge({
-  getState: loadHubState,
-  executeDeviceCommands,
-  executeScene: executeSceneById,
+  getState: () =>
+    activeXiaozhiOwnerUid ? loadHubState(activeXiaozhiOwnerUid) : createInitialHubState(),
+  executeDeviceCommands: (deviceId, commands) =>
+    activeXiaozhiOwnerUid
+      ? executeDeviceCommands(activeXiaozhiOwnerUid, deviceId, commands)
+      : Promise.resolve({
+          ok: false,
+          message: 'Chưa gắn người dùng cho cầu nối Xiaozhi.',
+          transport: 'local',
+        }),
+  executeScene: (sceneId) =>
+    activeXiaozhiOwnerUid
+      ? executeSceneById(activeXiaozhiOwnerUid, sceneId)
+      : Promise.resolve({ ok: false, message: 'Chưa gắn người dùng cho cầu nối Xiaozhi.' }),
 });
 
 // --- API Routes ---
 
 app.get('/api/xiaozhi/status', (_req: Request, res: Response) => {
+  const uid = getAuthUid(res);
+  if (activeXiaozhiOwnerUid && activeXiaozhiOwnerUid !== uid) {
+    res.json({
+      connected: false,
+      connecting: false,
+      configuredViaEnv: false,
+      endpointHost: null,
+      connectedAt: null,
+      toolCount: 0,
+      lastToolCallAt: null,
+      lastError: null,
+    });
+    return;
+  }
   res.json(xiaozhiBridge.getStatus());
 });
 
 app.post('/api/xiaozhi/connect', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const endpointUrl = cleanText(req.body?.endpointUrl, 1024);
   if (!endpointUrl) {
     res.status(400).json({ error: 'Vui lòng dán URL MCP Endpoint từ xiaozhi.me.' });
     return;
   }
   try {
+    activeXiaozhiOwnerUid = uid;
     const status = xiaozhiBridge.connect(endpointUrl, 'manual');
     res.json(status);
   } catch (err) {
@@ -367,25 +427,42 @@ app.post('/api/xiaozhi/connect', (req: Request, res: Response) => {
 });
 
 app.post('/api/xiaozhi/disconnect', (_req: Request, res: Response) => {
-  res.json(xiaozhiBridge.disconnect());
+  const uid = getAuthUid(res);
+  if (activeXiaozhiOwnerUid === uid) {
+    activeXiaozhiOwnerUid = null;
+    res.json(xiaozhiBridge.disconnect());
+    return;
+  }
+  res.json({
+    connected: false,
+    connecting: false,
+    configuredViaEnv: false,
+    endpointHost: null,
+    connectedAt: null,
+    toolCount: 0,
+    lastToolCallAt: null,
+    lastError: null,
+  });
 });
 
 app.get('/api/tuya/status', (_req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   res.json({
     ...getTuyaConnectionStatus(),
-    qrSession: getQrSessionStatus(),
+    qrSession: getQrSessionStatus(uid),
     regions: Object.values(TUYA_REGIONS),
   });
 });
 
 app.post('/api/tuya/qr/start', async (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const userCode = cleanText(req.body?.userCode, 40);
   if (!userCode) {
     res.status(400).json({ error: 'Vui lòng nhập User Code lấy từ app Smart Life / Tuya Smart.' });
     return;
   }
   try {
-    const result = await startQrLogin(userCode);
+    const result = await startQrLogin(uid, userCode);
     res.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Không thể tạo mã QR Tuya.';
@@ -394,13 +471,14 @@ app.post('/api/tuya/qr/start', async (req: Request, res: Response) => {
 });
 
 app.post('/api/tuya/qr/poll', async (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const token = cleanText(req.body?.token, 128);
   if (!token) {
     res.status(400).json({ error: 'Thiếu mã phiên QR.' });
     return;
   }
   try {
-    const result = await pollQrLogin(token);
+    const result = await pollQrLogin(uid, token);
     res.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Lỗi kiểm tra xác nhận QR.';
@@ -409,24 +487,50 @@ app.post('/api/tuya/qr/poll', async (req: Request, res: Response) => {
 });
 
 app.post('/api/tuya/qr/disconnect', (_req: Request, res: Response) => {
-  clearQrSession();
-  res.json({ qrSession: getQrSessionStatus() });
+  const uid = getAuthUid(res);
+  clearQrSession(uid);
+  res.json({ qrSession: getQrSessionStatus(uid) });
 });
 
 app.get('/api/state', (_req: Request, res: Response) => {
-  const state = loadHubState();
+  const uid = getAuthUid(res);
+  const state = loadHubState(uid);
   res.json(state);
 });
 
+app.post('/api/state/hydrate', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
+  const incoming = req.body as Partial<ReturnType<typeof createInitialHubState>>;
+  const current = loadHubState(uid);
+  const next = {
+    homeName: cleanText(incoming?.homeName, 80) || current.homeName || 'MTMN SMART',
+    rooms: Array.isArray(incoming?.rooms) ? incoming.rooms.slice(0, 64) : current.rooms,
+    devices: Array.isArray(incoming?.devices) ? incoming.devices.slice(0, 128) : current.devices,
+    scenes: Array.isArray(incoming?.scenes) ? incoming.scenes.slice(0, 64) : current.scenes,
+    automations: Array.isArray(incoming?.automations)
+      ? incoming.automations.slice(0, 64)
+      : current.automations,
+    recentCommands: current.recentCommands,
+    lastSyncedAt:
+      typeof incoming?.lastSyncedAt === 'string'
+        ? incoming.lastSyncedAt.slice(0, 40)
+        : current.lastSyncedAt,
+  };
+  saveHubState(uid, next);
+  res.json(next);
+});
+
 app.post('/api/state/reset-demo', (_req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const initial = createInitialHubState();
-  saveHubState(initial);
+  saveHubState(uid, initial);
   res.json(initial);
 });
 
 app.post('/api/tuya/sync', async (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const conn = getTuyaConnectionStatus();
-  const qrStatus = getQrSessionStatus();
+  const qrStatus = getQrSessionStatus(uid);
   const requestedMode = cleanText(req.body?.mode, 16) || 'auto';
 
   const useQr =
@@ -449,15 +553,15 @@ app.post('/api/tuya/sync', async (req: Request, res: Response) => {
   }
 
   try {
-    const state = loadHubState();
+    const state = loadHubState(uid);
     const defaultRoomId =
       typeof req.body?.defaultRoomId === 'string' && state.rooms.some((r) => r.id === req.body.defaultRoomId)
         ? req.body.defaultRoomId
-        : state.rooms[0]?.id ?? 'room-living';
+        : state.rooms[0]?.id ?? 'unassigned';
 
     const targetSource = useQr ? 'tuya_qr' : 'tuya_cloud';
     const fetchedDevices = useQr
-      ? await fetchQrDevices(defaultRoomId)
+      ? await fetchQrDevices(uid, defaultRoomId)
       : await fetchTuyaDevices(defaultRoomId);
 
     const existingById = new Map(state.devices.map((d) => [d.id, d]));
@@ -478,7 +582,7 @@ app.post('/api/tuya/sync', async (req: Request, res: Response) => {
 
     state.devices = [...mergedFetched, ...keptOthers];
     state.lastSyncedAt = new Date().toISOString();
-    saveHubState(state);
+    saveHubState(uid, state);
 
     res.json({
       syncedCount: mergedFetched.length,
@@ -492,6 +596,7 @@ app.post('/api/tuya/sync', async (req: Request, res: Response) => {
 });
 
 app.post('/api/devices', async (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const name = cleanText(req.body?.name, 80);
   const roomId = cleanText(req.body?.roomId, 64);
   const category = req.body?.category as DeviceCategory;
@@ -499,8 +604,12 @@ app.post('/api/devices', async (req: Request, res: Response) => {
   const productName = cleanText(req.body?.productName, 80) || 'Thiết bị Tuya Smart';
   const connectCloud = Boolean(req.body?.connectCloud);
 
-  const state = loadHubState();
-  if (!state.rooms.some((r) => r.id === roomId)) {
+  const state = loadHubState(uid);
+  const resolvedRoomId =
+    roomId && state.rooms.some((r) => r.id === roomId)
+      ? roomId
+      : state.rooms[0]?.id ?? 'unassigned';
+  if (roomId && state.rooms.length > 0 && !state.rooms.some((r) => r.id === roomId)) {
     res.status(400).json({ error: 'Phòng được chọn không tồn tại.' });
     return;
   }
@@ -519,7 +628,7 @@ app.post('/api/devices', async (req: Request, res: Response) => {
       return;
     }
     try {
-      const cloudDevice = await fetchTuyaDeviceById(tuyaDeviceId, roomId);
+      const cloudDevice = await fetchTuyaDeviceById(tuyaDeviceId, resolvedRoomId);
       if (name) cloudDevice.name = name;
       const idx = state.devices.findIndex((d) => d.id === cloudDevice.id);
       if (idx >= 0) {
@@ -527,7 +636,7 @@ app.post('/api/devices', async (req: Request, res: Response) => {
       } else {
         state.devices.unshift(cloudDevice);
       }
-      saveHubState(state);
+      saveHubState(uid, state);
       res.status(201).json({ device: cloudDevice, state });
       return;
     } catch (err) {
@@ -602,7 +711,7 @@ app.post('/api/devices', async (req: Request, res: Response) => {
   const newDevice: SmartDevice = {
     id,
     name,
-    roomId,
+    roomId: resolvedRoomId,
     category,
     tuyaCategory: tuyaCatMap[category],
     productName,
@@ -626,17 +735,18 @@ app.post('/api/devices', async (req: Request, res: Response) => {
   };
 
   state.devices.unshift(newDevice);
-  saveHubState(state);
+  saveHubState(uid, state);
   res.status(201).json({ device: newDevice, state });
 });
 
 app.patch('/api/devices/:id', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
   if (!SAFE_ID_REGEX.test(id)) {
     res.status(400).json({ error: 'Mã thiết bị không hợp lệ.' });
     return;
   }
-  const state = loadHubState();
+  const state = loadHubState(uid);
   const idx = state.devices.findIndex((d) => d.id === id);
   if (idx < 0) {
     res.status(404).json({ error: 'Không tìm thấy thiết bị.' });
@@ -653,23 +763,25 @@ app.patch('/api/devices/:id', (req: Request, res: Response) => {
     state.devices[idx].roomId = nextRoomId;
   }
   state.devices[idx].updatedAt = new Date().toISOString();
-  saveHubState(state);
+  saveHubState(uid, state);
   res.json({ device: state.devices[idx], state });
 });
 
 app.delete('/api/devices/:id', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
   if (!SAFE_ID_REGEX.test(id)) {
     res.status(400).json({ error: 'Mã thiết bị không hợp lệ.' });
     return;
   }
-  const state = loadHubState();
+  const state = loadHubState(uid);
   state.devices = state.devices.filter((d) => d.id !== id);
-  saveHubState(state);
+  saveHubState(uid, state);
   res.json({ state });
 });
 
 app.post('/api/devices/:id/commands', async (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
   if (!SAFE_ID_REGEX.test(id)) {
     res.status(400).json({ error: 'Mã thiết bị không hợp lệ.' });
@@ -681,7 +793,7 @@ app.post('/api/devices/:id/commands', async (req: Request, res: Response) => {
     return;
   }
 
-  const result = await executeDeviceCommands(id, commands);
+  const result = await executeDeviceCommands(uid, id, commands);
   if (result.status === 404) {
     res.status(404).json({ error: result.message });
     return;
@@ -694,24 +806,25 @@ app.post('/api/devices/:id/commands', async (req: Request, res: Response) => {
 });
 
 app.post('/api/devices/:id/refresh', async (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
   if (!SAFE_ID_REGEX.test(id)) {
     res.status(400).json({ error: 'Mã thiết bị không hợp lệ.' });
     return;
   }
-  const state = loadHubState();
+  const state = loadHubState(uid);
   const idx = state.devices.findIndex((d) => d.id === id);
   if (idx < 0) {
     res.status(404).json({ error: 'Không tìm thấy thiết bị.' });
     return;
   }
   const device = state.devices[idx];
-  if (device.source === 'tuya_qr' && getQrSessionStatus().connected) {
+  if (device.source === 'tuya_qr' && getQrSessionStatus(uid).connected) {
     try {
-      const liveDps = await fetchQrDeviceStatus(device.id);
+      const liveDps = await fetchQrDeviceStatus(uid, device.id);
       if (liveDps.length > 0) {
         state.devices[idx] = applyCommandsToLocalDevice(device, liveDps);
-        saveHubState(state);
+        saveHubState(uid, state);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Không làm mới được trạng thái từ phiên QR.';
@@ -722,7 +835,7 @@ app.post('/api/devices/:id/refresh', async (req: Request, res: Response) => {
     try {
       const liveDps = await fetchTuyaDeviceStatus(device.id);
       state.devices[idx] = applyCommandsToLocalDevice(device, liveDps);
-      saveHubState(state);
+      saveHubState(uid, state);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Không làm mới được trạng thái từ Tuya.';
       res.status(502).json({ error: message });
@@ -733,6 +846,7 @@ app.post('/api/devices/:id/refresh', async (req: Request, res: Response) => {
 });
 
 app.post('/api/rooms', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const name = cleanText(req.body?.name, 60);
   const floor = cleanText(req.body?.floor, 32) || 'Tầng 1';
   const description = cleanText(req.body?.description, 120) || 'Không gian trong nhà';
@@ -740,7 +854,7 @@ app.post('/api/rooms', (req: Request, res: Response) => {
     res.status(400).json({ error: 'Vui lòng nhập tên phòng.' });
     return;
   }
-  const state = loadHubState();
+  const state = loadHubState(uid);
   const room: Room = {
     id: `room-${Date.now().toString(36)}`,
     name,
@@ -748,27 +862,25 @@ app.post('/api/rooms', (req: Request, res: Response) => {
     description,
   };
   state.rooms.push(room);
-  saveHubState(state);
+  saveHubState(uid, state);
   res.status(201).json({ room, state });
 });
 
 app.delete('/api/rooms/:id', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
-  const state = loadHubState();
-  if (state.rooms.length <= 1) {
-    res.status(400).json({ error: 'Cần giữ lại ít nhất một phòng.' });
-    return;
-  }
+  const state = loadHubState(uid);
   state.rooms = state.rooms.filter((r) => r.id !== id);
-  const fallbackRoomId = state.rooms[0].id;
+  const fallbackRoomId = state.rooms[0]?.id ?? 'unassigned';
   state.devices = state.devices.map((d) =>
     d.roomId === id ? { ...d, roomId: fallbackRoomId } : d
   );
-  saveHubState(state);
+  saveHubState(uid, state);
   res.json({ state });
 });
 
 app.post('/api/scenes', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const name = cleanText(req.body?.name, 80);
   const description = cleanText(req.body?.description, 160);
   const icon = req.body?.icon;
@@ -777,7 +889,7 @@ app.post('/api/scenes', (req: Request, res: Response) => {
     res.status(400).json({ error: 'Vui lòng nhập tên kịch bản.' });
     return;
   }
-  const state = loadHubState();
+  const state = loadHubState(uid);
   const rawActions = Array.isArray(req.body?.actions) ? req.body.actions : [];
   const actions: SmartScene['actions'] = [];
   for (const act of rawActions.slice(0, 12)) {
@@ -799,13 +911,14 @@ app.post('/api/scenes', (req: Request, res: Response) => {
     actions,
   };
   state.scenes.push(scene);
-  saveHubState(state);
+  saveHubState(uid, state);
   res.status(201).json({ scene, state });
 });
 
 app.post('/api/scenes/:id/run', async (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
-  const result = await executeSceneById(id);
+  const result = await executeSceneById(uid, id);
   if (result.status === 404) {
     res.status(404).json({ error: result.message });
     return;
@@ -814,14 +927,16 @@ app.post('/api/scenes/:id/run', async (req: Request, res: Response) => {
 });
 
 app.delete('/api/scenes/:id', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
-  const state = loadHubState();
+  const state = loadHubState(uid);
   state.scenes = state.scenes.filter((s) => s.id !== id);
-  saveHubState(state);
+  saveHubState(uid, state);
   res.json({ state });
 });
 
 app.post('/api/automations', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const name = cleanText(req.body?.name, 80);
   const time = cleanText(req.body?.time, 10) || '07:00';
   const sceneId = cleanText(req.body?.sceneId, 64);
@@ -833,7 +948,7 @@ app.post('/api/automations', (req: Request, res: Response) => {
     res.status(400).json({ error: 'Vui lòng nhập tên quy tắc tự động.' });
     return;
   }
-  const state = loadHubState();
+  const state = loadHubState(uid);
   const scene = state.scenes.find((s) => s.id === sceneId);
   const auto: AutomationRule = {
     id: `auto-${Date.now().toString(36)}`,
@@ -850,13 +965,14 @@ app.post('/api/automations', (req: Request, res: Response) => {
     sceneId: scene?.id,
   };
   state.automations.unshift(auto);
-  saveHubState(state);
+  saveHubState(uid, state);
   res.status(201).json({ automation: auto, state });
 });
 
 app.patch('/api/automations/:id', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
-  const state = loadHubState();
+  const state = loadHubState(uid);
   const target = state.automations.find((a) => a.id === id);
   if (!target) {
     res.status(404).json({ error: 'Không tìm thấy quy tắc.' });
@@ -865,15 +981,16 @@ app.patch('/api/automations/:id', (req: Request, res: Response) => {
   if (typeof req.body?.enabled === 'boolean') {
     target.enabled = req.body.enabled;
   }
-  saveHubState(state);
+  saveHubState(uid, state);
   res.json({ automation: target, state });
 });
 
 app.delete('/api/automations/:id', (req: Request, res: Response) => {
+  const uid = getAuthUid(res);
   const id = String(req.params.id);
-  const state = loadHubState();
+  const state = loadHubState(uid);
   state.automations = state.automations.filter((a) => a.id !== id);
-  saveHubState(state);
+  saveHubState(uid, state);
   res.json({ state });
 });
 

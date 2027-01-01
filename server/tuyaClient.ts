@@ -199,7 +199,10 @@ interface RawTuyaDevice {
   productName?: string;
   online?: boolean;
   isOnline?: boolean;
-  status?: TuyaDpItem[];
+  status?: TuyaDpItem[] | Record<string, TuyaDpItem['value']>;
+  dpName?: Record<string, unknown>;
+  dp_name?: Record<string, unknown>;
+  channelNames?: Record<string, string>;
 }
 
 export function mapTuyaCategory(tuyaCategory: string): DeviceCategory {
@@ -224,16 +227,50 @@ function getDpValue(dps: TuyaDpItem[], ...codes: string[]): TuyaDpItem['value'] 
   return undefined;
 }
 
+function normalizeChannelNames(
+  rawMap: Record<string, unknown> | undefined
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!rawMap || typeof rawMap !== 'object') return out;
+  const dpIdFallback: Record<string, string> = {
+    '1': 'switch_1',
+    '2': 'switch_2',
+    '3': 'switch_3',
+    '4': 'switch_4',
+  };
+  for (const [key, val] of Object.entries(rawMap)) {
+    if (typeof val !== 'string') continue;
+    const trimmed = val.trim();
+    if (!trimmed) continue;
+    const mappedCode = dpIdFallback[key] ?? key;
+    if (/^(switch(_[1-8]|_led|_usb[1-4])?|Power)$/.test(mappedCode)) {
+      out[mappedCode] = trimmed.slice(0, 48);
+    }
+  }
+  return out;
+}
+
 export function mapRawTuyaDevice(raw: RawTuyaDevice, defaultRoomId: string): SmartDevice {
   const tuyaCategory = raw.category || 'kg';
   const category = mapTuyaCategory(tuyaCategory);
-  const dps = Array.isArray(raw.status) ? raw.status : [];
+  const dps: TuyaDpItem[] = Array.isArray(raw.status)
+    ? raw.status
+    : raw.status && typeof raw.status === 'object'
+      ? Object.entries(raw.status as Record<string, TuyaDpItem['value']>).map(([code, value]) => ({
+          code,
+          value,
+        }))
+      : [];
 
   const switch1Val = getDpValue(dps, 'switch_led', 'switch', 'switch_1', 'Power', 'lock_motor_state');
   const switch2Val = getDpValue(dps, 'switch_2');
+  const switch3Val = getDpValue(dps, 'switch_3');
+  const switch4Val = getDpValue(dps, 'switch_4');
   const isOn =
     (typeof switch1Val === 'boolean' && switch1Val) ||
-    (typeof switch2Val === 'boolean' && switch2Val);
+    (typeof switch2Val === 'boolean' && switch2Val) ||
+    (typeof switch3Val === 'boolean' && switch3Val) ||
+    (typeof switch4Val === 'boolean' && switch4Val);
 
   const brightRaw = getDpValue(dps, 'bright_value_v2', 'bright_value');
   const brightness =
@@ -297,6 +334,12 @@ export function mapRawTuyaDevice(raw: RawTuyaDevice, defaultRoomId: string): Sma
         ? false
         : undefined;
 
+  const channelNames = {
+    ...normalizeChannelNames(raw.dp_name),
+    ...normalizeChannelNames(raw.dpName),
+    ...normalizeChannelNames(raw.channelNames),
+  };
+
   return {
     id: raw.id,
     name: raw.customName || raw.name || 'Thiết bị Tuya',
@@ -319,9 +362,31 @@ export function mapRawTuyaDevice(raw: RawTuyaDevice, defaultRoomId: string): Sma
     locked: category === 'lock' ? !isOn : undefined,
     fanSpeed: category === 'fan' ? 2 : undefined,
     climateMode: category === 'climate' ? 'cool' : undefined,
+    ...(Object.keys(channelNames).length > 0 ? { channelNames } : {}),
     dps,
     updatedAt: new Date().toISOString(),
   };
+}
+
+async function fetchTuyaDeviceMultipleNames(deviceId: string): Promise<Record<string, string>> {
+  try {
+    const list = await tuyaRequest<Array<{ identifier?: string; code?: string; name?: string }>>(
+      'GET',
+      `/v1.0/devices/${encodeURIComponent(deviceId)}/multiple-names`
+    );
+    if (!Array.isArray(list)) return {};
+    const names: Record<string, string> = {};
+    for (const item of list) {
+      const code = (item?.identifier || item?.code || '').trim();
+      const label = (item?.name || '').trim();
+      if (code && label) {
+        names[code] = label.slice(0, 48);
+      }
+    }
+    return names;
+  } catch {
+    return {};
+  }
 }
 
 export async function fetchTuyaDevices(defaultRoomId: string): Promise<SmartDevice[]> {
@@ -357,7 +422,18 @@ export async function fetchTuyaDevices(defaultRoomId: string): Promise<SmartDevi
     }
   }
 
-  return rawDevices.map((item) => mapRawTuyaDevice(item, defaultRoomId));
+  const mapped = rawDevices.map((item) => mapRawTuyaDevice(item, defaultRoomId));
+  await Promise.all(
+    mapped.map(async (dev) => {
+      if (dev.category === 'switch' || dev.category === 'plug') {
+        const names = await fetchTuyaDeviceMultipleNames(dev.id);
+        if (Object.keys(names).length > 0) {
+          dev.channelNames = { ...dev.channelNames, ...names };
+        }
+      }
+    })
+  );
+  return mapped;
 }
 
 export async function fetchTuyaDeviceById(deviceId: string, defaultRoomId: string): Promise<SmartDevice> {
@@ -374,7 +450,11 @@ export async function fetchTuyaDeviceById(deviceId: string, defaultRoomId: strin
   } catch {
     // Use status bundled with detail response if status call is restricted
   }
-  return mapRawTuyaDevice({ ...detail, id: detail.id || deviceId, status: statusList }, defaultRoomId);
+  const channelNames = await fetchTuyaDeviceMultipleNames(detail.id || deviceId);
+  return mapRawTuyaDevice(
+    { ...detail, id: detail.id || deviceId, status: statusList, channelNames },
+    defaultRoomId
+  );
 }
 
 export async function sendTuyaDeviceCommands(deviceId: string, commands: TuyaDpItem[]): Promise<boolean> {

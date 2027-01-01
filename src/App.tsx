@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   ArrowLeft,
   BedDouble,
@@ -7,6 +8,7 @@ import {
   DoorOpen,
   Home,
   Laptop,
+  LogOut,
   Moon,
   Play,
   Plus,
@@ -20,12 +22,31 @@ import {
 import type {
   HubState,
   Room,
+  SmartDevice,
   TuyaConnectionStatus,
   TuyaDpItem,
   TuyaRegionOption,
 } from './types/smartHome';
+import { auth } from './firebase';
 import { api } from './lib/api';
-import { formatTimeRelative } from './lib/deviceHelpers';
+import {
+  clearUserWorkspaceInFirestore,
+  deleteAutomationFromFirestore,
+  deleteDeviceFromFirestore,
+  deleteRoomFromFirestore,
+  deleteSceneFromFirestore,
+  ensureUserWorkspace,
+  loadUserSmartHome,
+  saveChannelLabelToFirestore,
+  syncDevicesToFirestore,
+  upsertAutomationToFirestore,
+  upsertDeviceToFirestore,
+  upsertRoomToFirestore,
+  upsertSceneToFirestore,
+} from './lib/userFirestore';
+import { formatTimeRelative, getSwitchDpCode } from './lib/deviceHelpers';
+import { AuthGate } from './components/AuthGate';
+import { DeviceCard } from './components/DeviceCard';
 import { DeviceControlDrawer } from './components/DeviceControlDrawer';
 import {
   extractSwitchChannels,
@@ -49,7 +70,6 @@ interface ToastState {
   tone: 'info' | 'error';
 }
 
-const CHANNEL_LABELS_STORAGE_KEY = 'mtmn_smart_channel_labels_v1';
 const FALLBACK_HERO_IMG = '/src/assets/images/room_living_modern_1798571189296.jpg';
 const SYSTEM_TITLE = 'MÁY TÍNH MŨI NÉ - HỆ THỐNG ĐIỀU KHIỂN NHÀ THÔNG MINH';
 const SYSTEM_LOGO_URL = '/assets/aistudio/logo_b2a870c0.jpg';
@@ -74,6 +94,9 @@ function getRoomIcon(room: Room) {
 }
 
 export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
   const [view, setView] = useState<ViewId>('home');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('connect');
   const [hub, setHub] = useState<HubState | null>(null);
@@ -94,18 +117,12 @@ export default function App() {
     }
   });
 
-  const [channelLabels, setChannelLabels] = useState<Record<string, string>>(() => {
-    try {
-      const raw = window.localStorage.getItem(CHANNEL_LABELS_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [channelLabels, setChannelLabels] = useState<Record<string, string>>({});
 
   const [selectedRoomId, setSelectedRoomId] = useState<string>('all');
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [busyDeviceId, setBusyDeviceId] = useState<string | null>(null);
+  const [busyCommandKey, setBusyCommandKey] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [runningSceneId, setRunningSceneId] = useState<string | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
@@ -124,6 +141,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+      if (!firebaseUser) {
+        setHub(null);
+        setConnection(null);
+        setChannelLabels({});
+        setSelectedRoomId('all');
+        setSelectedDeviceId(null);
+        setView('home');
+        setLoading(false);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 3200);
     return () => window.clearTimeout(timer);
@@ -139,14 +173,6 @@ export default function App() {
       // ignore storage errors
     }
   }, [darkMode]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(CHANNEL_LABELS_STORAGE_KEY, JSON.stringify(channelLabels));
-    } catch {
-      // ignore storage errors
-    }
-  }, [channelLabels]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -168,14 +194,30 @@ export default function App() {
   }, []);
 
   const loadInitialData = useCallback(async () => {
+    if (!user) return;
     setLoading(true);
     setLoadError(null);
     try {
-      const [stateData, statusData] = await Promise.all([
+      await ensureUserWorkspace(user);
+      const [fsData, serverState, statusData] = await Promise.all([
+        loadUserSmartHome(user.uid),
         api.getState(),
         api.getTuyaStatus(),
       ]);
-      setHub(stateData);
+
+      const fsHasData =
+        fsData.state.rooms.length > 0 ||
+        fsData.state.devices.length > 0 ||
+        fsData.state.scenes.length > 0 ||
+        fsData.state.automations.length > 0;
+
+      if (fsHasData) {
+        const hydrated = await api.hydrateState(fsData.state);
+        setHub(hydrated);
+      } else {
+        setHub(serverState);
+      }
+      setChannelLabels(fsData.channelLabels);
       setConnection(statusData);
     } catch (err) {
       setLoadError(
@@ -184,11 +226,13 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
-    void loadInitialData();
-  }, [loadInitialData]);
+    if (authReady && user) {
+      void loadInitialData();
+    }
+  }, [authReady, user, loadInitialData]);
 
   const roomById = useMemo(() => {
     const map: Record<string, Room> = {};
@@ -212,35 +256,58 @@ export default function App() {
   // Primary 2-channel / wall switch devices
   const primaryChannels = useMemo(() => {
     const switches = devicesInScope.filter((d) => d.category === 'switch');
-    const expanded = switches.flatMap((sw) => extractSwitchChannels(sw));
-
-    // If the selected room has no wall switch yet, showcase its lights/plugs/fans
-    if (expanded.length === 0) {
-      const promoTargets = devicesInScope
-        .filter((d) => d.category === 'light' || d.category === 'plug' || d.category === 'fan')
-        .slice(0, 2);
-      return promoTargets.flatMap((d) => extractSwitchChannels(d));
-    }
-
-    return expanded;
+    return switches.flatMap((sw) => extractSwitchChannels(sw));
   }, [devicesInScope]);
+
+  const primaryDeviceIds = useMemo(
+    () => new Set(primaryChannels.map((ch) => ch.device.id)),
+    [primaryChannels]
+  );
+
+  const secondaryDevices = useMemo(
+    () => devicesInScope.filter((d) => !primaryDeviceIds.has(d.id)),
+    [devicesInScope, primaryDeviceIds]
+  );
+
+  const qrDevicesCount = useMemo(
+    () => (hub?.devices ?? []).filter((d) => d.source === 'tuya_qr').length,
+    [hub?.devices]
+  );
 
   const anyConnected = Boolean(connection?.configured || connection?.qrSession?.connected);
 
-  const handleSendCommands = async (deviceId: string, commands: TuyaDpItem[]) => {
-    setBusyDeviceId(deviceId);
+  const handleSendCommands = async (
+    deviceId: string,
+    commands: TuyaDpItem[],
+    channelKey?: string
+  ) => {
+    if (channelKey) {
+      setBusyCommandKey(channelKey);
+    } else {
+      setBusyDeviceId(deviceId);
+    }
     try {
       const res = await api.sendCommands(deviceId, commands);
       setHub(res.state);
+      if (user && res.device) {
+        void upsertDeviceToFirestore(user.uid, res.device);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gửi lệnh thất bại.', 'error');
     } finally {
-      setBusyDeviceId(null);
+      if (channelKey) {
+        setBusyCommandKey((prev) => (prev === channelKey ? null : prev));
+      } else {
+        setBusyDeviceId((prev) => (prev === deviceId ? null : prev));
+      }
     }
   };
 
   const handleRenameChannel = (channelKey: string, nextLabel: string) => {
     setChannelLabels((prev) => ({ ...prev, [channelKey]: nextLabel }));
+    if (user) {
+      void saveChannelLabelToFirestore(user.uid, channelKey, nextLabel);
+    }
     showToast(`Đã đổi tên thành "${nextLabel}".`);
   };
 
@@ -252,6 +319,9 @@ export default function App() {
     try {
       const res = await api.updateDevice(deviceId, payload);
       setHub(res.state);
+      if (user && res.device) {
+        await upsertDeviceToFirestore(user.uid, res.device);
+      }
       showToast('Đã lưu thông tin thiết bị.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Không thể cập nhật thiết bị.', 'error');
@@ -265,6 +335,9 @@ export default function App() {
     try {
       const res = await api.refreshDevice(deviceId);
       setHub(res.state);
+      if (user && res.device) {
+        await upsertDeviceToFirestore(user.uid, res.device);
+      }
       showToast('Đã làm mới trạng thái thiết bị.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Không thể làm mới trạng thái.', 'error');
@@ -278,6 +351,9 @@ export default function App() {
     try {
       const res = await api.deleteDevice(deviceId);
       setHub(res.state);
+      if (user) {
+        await deleteDeviceFromFirestore(user.uid, deviceId);
+      }
       showToast('Đã gỡ thiết bị.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Không thể gỡ thiết bị.', 'error');
@@ -286,18 +362,41 @@ export default function App() {
     }
   };
 
-  const handleSyncTuya = async (mode: 'auto' | 'openapi' | 'qr' = 'auto') => {
+  const handleSyncTuya = async (
+    mode: 'auto' | 'openapi' | 'qr' = 'auto'
+  ): Promise<{ syncedCount: number; error?: string }> => {
     setSyncing(true);
     try {
       const res = await api.syncTuya(hub?.rooms[0]?.id, mode);
       setHub(res.state);
+      if (user) {
+        await syncDevicesToFirestore(user.uid, res.state.devices, res.state.lastSyncedAt);
+      }
       const label = res.transport === 'tuya_qr' ? 'phiên QR Tuya' : 'Tuya Cloud OpenAPI';
-      showToast(`Đã đồng bộ ${res.syncedCount} thiết bị từ ${label}.`);
+      if (res.syncedCount === 0) {
+        showToast(`Đã kết nối ${label} nhưng chưa tìm thấy thiết bị nào.`, 'error');
+      } else {
+        showToast(`Đã đồng bộ ${res.syncedCount} thiết bị từ ${label}.`);
+      }
+      return { syncedCount: res.syncedCount };
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Đồng bộ Tuya thất bại.', 'error');
+      const msg = err instanceof Error ? err.message : 'Đồng bộ Tuya thất bại.';
+      showToast(msg, 'error');
+      return { syncedCount: 0, error: msg };
     } finally {
       setSyncing(false);
     }
+  };
+
+  const handleToggleCardDevice = (device: SmartDevice) => {
+    if (device.category === 'curtain') {
+      const nextPos = (device.position ?? 0) > 0 ? 0 : 100;
+      void handleSendCommands(device.id, [{ code: 'percent_control', value: nextPos }]);
+      return;
+    }
+    const code = getSwitchDpCode(device);
+    const nextVal = device.category === 'lock' ? !(device.locked ?? true) : !device.isOn;
+    void handleSendCommands(device.id, [{ code, value: nextVal }]);
   };
 
   const handleRunScene = async (sceneId: string) => {
@@ -305,6 +404,13 @@ export default function App() {
     try {
       const res = await api.runScene(sceneId);
       setHub(res.state);
+      if (user) {
+        const ranScene = res.state.scenes.find((s) => s.id === sceneId);
+        if (ranScene) {
+          void upsertSceneToFirestore(user.uid, ranScene, false);
+        }
+        void syncDevicesToFirestore(user.uid, res.state.devices, res.state.lastSyncedAt);
+      }
       const sceneName = hub?.scenes.find((s) => s.id === sceneId)?.name ?? 'kịch bản';
       showToast(`Đã kích hoạt "${sceneName}".`);
     } catch (err) {
@@ -314,15 +420,37 @@ export default function App() {
     }
   };
 
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      showToast('Đã đăng xuất tài khoản Google.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể đăng xuất.', 'error');
+    }
+  };
+
+  const totalDevicesCount = hub?.devices.length ?? 0;
   const connectionSummary = connection?.qrSession?.connected && connection?.configured
-    ? 'Đã kết nối · OpenAPI + QR'
+    ? `Đã kết nối · OpenAPI + QR${totalDevicesCount > 0 ? ` · ${totalDevicesCount} thiết bị` : ''}`
     : connection?.qrSession?.connected
-      ? `Đã kết nối QR · ${connection.qrSession.username}`
+      ? `Đã kết nối QR · ${connection.qrSession.username}${totalDevicesCount > 0 ? ` · ${totalDevicesCount} thiết bị` : ''}`
       : connection?.configured
-        ? `Đã kết nối · ${connection.regionLabel}`
-        : 'Chế độ cục bộ · 2 kênh MTMN';
+        ? `Đã kết nối · ${connection.regionLabel}${totalDevicesCount > 0 ? ` · ${totalDevicesCount} thiết bị` : ''}`
+        : `Chế độ cục bộ${totalDevicesCount > 0 ? ` · ${totalDevicesCount} thiết bị` : ''}`;
 
   const heroImageUrl = selectedRoom?.imageUrl || FALLBACK_HERO_IMG;
+
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F3F5F8] dark:bg-[#0A0D12]">
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-[#0E6B6E] border-t-transparent dark:border-[#38B2AC]" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthGate />;
+  }
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#F3F5F8] text-slate-900 transition-colors duration-200 dark:bg-[#0A0D12] dark:text-[#F8FAFC]">
@@ -456,6 +584,25 @@ export default function App() {
             >
               <Settings className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               <span>Cấu hình</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              title={`Đăng xuất (${user.email || user.displayName || 'Google'})`}
+              aria-label="Đăng xuất Google"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-rose-50 hover:text-rose-700 active:scale-95 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+            >
+              {user.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName || 'Tài khoản'}
+                  referrerPolicy="no-referrer"
+                  className="h-5 w-5 rounded-full object-cover"
+                />
+              ) : null}
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Đăng xuất</span>
             </button>
           </div>
         </header>
@@ -623,24 +770,32 @@ export default function App() {
                           : 'w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
                       }`}
                     >
-                      {primaryChannels.map((channel) => (
-                        <TactileSwitchTile
-                          key={channel.key}
-                          channel={channel}
-                          customLabel={channelLabels[channel.key]}
-                          boardBadge={
-                            selectedRoomId === 'all' && primaryChannels.length > 2
-                              ? roomById[channel.device.roomId]?.name
-                              : undefined
-                          }
-                          busy={busyDeviceId === channel.device.id}
-                          onToggle={(d, cmds) => {
-                            void handleSendCommands(d.id, cmds);
-                          }}
-                          onRenameChannel={handleRenameChannel}
-                          onOpenDetail={(d) => setSelectedDeviceId(d.id)}
-                        />
-                      ))}
+                      {primaryChannels.map((channel) => {
+                        const roomLabel = roomById[channel.device.roomId]?.name;
+                        const boardBadge =
+                          channel.device.source !== 'local'
+                            ? channel.device.name
+                            : selectedRoomId === 'all' && primaryChannels.length > 2
+                              ? roomLabel
+                              : undefined;
+                        return (
+                          <TactileSwitchTile
+                            key={channel.key}
+                            channel={channel}
+                            customLabel={channelLabels[channel.key]}
+                            boardBadge={boardBadge}
+                            busy={
+                              busyCommandKey === channel.key ||
+                              busyDeviceId === channel.device.id
+                            }
+                            onToggle={(d, cmds) => {
+                              void handleSendCommands(d.id, cmds, channel.key);
+                            }}
+                            onRenameChannel={handleRenameChannel}
+                            onOpenDetail={(d) => setSelectedDeviceId(d.id)}
+                          />
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-white/75 p-6 text-center backdrop-blur-md dark:border-white/20 dark:bg-black/30">
@@ -661,6 +816,42 @@ export default function App() {
                   )}
                 </div>
               </section>
+
+              {/* Other & Synced Tuya Devices Grid */}
+              {secondaryDevices.length > 0 && (
+                <section className="space-y-3.5">
+                  <div className="flex items-center justify-between gap-3 px-0.5">
+                    <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                      {primaryDeviceIds.size > 0
+                        ? `Thiết bị khác (${secondaryDevices.length}) · Tổng ${devicesInScope.length}`
+                        : `Thiết bị ${selectedRoom ? `· ${selectedRoom.name}` : 'trong nhà'} (${secondaryDevices.length})`}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddDeviceMode('local');
+                        setAddDeviceOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/10"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Thêm thiết bị
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {secondaryDevices.map((device) => (
+                      <DeviceCard
+                        key={device.id}
+                        device={device}
+                        roomName={roomById[device.roomId]?.name ?? 'Chưa phân phòng'}
+                        busy={busyDeviceId === device.id}
+                        onToggle={handleToggleCardDevice}
+                        onOpenDetail={(d) => setSelectedDeviceId(d.id)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           ) : view === 'esp32' ? (
             <Esp32StudioView
@@ -669,6 +860,9 @@ export default function App() {
                 try {
                   const res = await api.addDevice(payload);
                   setHub(res.state);
+                  if (user && res.device) {
+                    await upsertDeviceToFirestore(user.uid, res.device);
+                  }
                   showToast(`Đã thêm "${res.device.name}" vào hệ thống.`);
                   setView('home');
                 } catch (err) {
@@ -710,37 +904,76 @@ export default function App() {
               </div>
 
               {settingsTab === 'connect' && (
-                <TuyaConnectView
-                  connection={connection}
-                  lastSyncedAt={hub.lastSyncedAt}
-                  recentCommands={hub.recentCommands}
-                  syncing={syncing}
-                  onSync={handleSyncTuya}
-                  onQrSessionChange={(qrSession) => {
-                    setConnection((prev) => (prev ? { ...prev, qrSession } : prev));
-                    if (qrSession.connected) {
-                      showToast('Đã đăng nhập Tuya bằng QR thành công!');
-                    } else {
-                      showToast('Đã ngắt phiên đăng nhập QR.');
-                    }
-                  }}
-                  onOpenAddById={() => {
-                    setAddDeviceMode('cloud');
-                    setAddDeviceOpen(true);
-                  }}
-                  onResetDemo={async () => {
-                    try {
-                      const fresh = await api.resetDemoState();
-                      setHub(fresh);
-                      showToast('Đã khôi phục dữ liệu mẫu ban đầu.');
-                    } catch (err) {
-                      showToast(
-                        err instanceof Error ? err.message : 'Không thể khôi phục dữ liệu.',
-                        'error'
-                      );
-                    }
-                  }}
-                />
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#12161D]">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {user.photoURL ? (
+                        <img
+                          src={user.photoURL}
+                          alt={user.displayName || 'Google'}
+                          referrerPolicy="no-referrer"
+                          className="h-9 w-9 rounded-full object-cover shrink-0"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0E6B6E] text-xs font-bold text-white">
+                          {(user.displayName || user.email || 'U').slice(0, 1).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                          {user.displayName || 'Tài khoản Google'}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {user.email} · Dữ liệu lưu riêng theo tài khoản
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleSignOut()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 dark:border-white/12 dark:text-slate-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Đổi tài khoản / Đăng xuất
+                    </button>
+                  </div>
+
+                  <TuyaConnectView
+                    connection={connection}
+                    lastSyncedAt={hub.lastSyncedAt}
+                    recentCommands={hub.recentCommands}
+                    qrDevicesCount={qrDevicesCount}
+                    syncing={syncing}
+                    onSync={handleSyncTuya}
+                    onQrSessionChange={(qrSession) => {
+                      setConnection((prev) => (prev ? { ...prev, qrSession } : prev));
+                      if (qrSession.connected) {
+                        showToast('Đã đăng nhập Tuya bằng QR! Đang đồng bộ thiết bị...');
+                      } else {
+                        showToast('Đã ngắt phiên đăng nhập QR.');
+                      }
+                    }}
+                    onOpenHome={() => setView('home')}
+                    onOpenAddById={() => {
+                      setAddDeviceMode('cloud');
+                      setAddDeviceOpen(true);
+                    }}
+                    onResetDemo={async () => {
+                      try {
+                        const fresh = await api.resetDemoState();
+                        setHub(fresh);
+                        setChannelLabels({});
+                        await clearUserWorkspaceInFirestore(user.uid);
+                        showToast('Đã xóa toàn bộ thiết bị và khu vực của tài khoản này.');
+                      } catch (err) {
+                        showToast(
+                          err instanceof Error ? err.message : 'Không thể đặt lại dữ liệu.',
+                          'error'
+                        );
+                      }
+                    }}
+                  />
+                </div>
               )}
 
               {settingsTab === 'scenes' && (
@@ -789,6 +1022,7 @@ export default function App() {
                                 try {
                                   const res = await api.deleteScene(scene.id);
                                   setHub(res.state);
+                                  await deleteSceneFromFirestore(user.uid, scene.id);
                                   showToast(`Đã xóa kịch bản "${scene.name}".`);
                                 } catch (err) {
                                   showToast(
@@ -872,6 +1106,10 @@ export default function App() {
                                 try {
                                   const res = await api.toggleAutomation(auto.id, !auto.enabled);
                                   setHub(res.state);
+                                  const updated = res.state.automations.find((a) => a.id === auto.id);
+                                  if (updated) {
+                                    void upsertAutomationToFirestore(user.uid, updated, false);
+                                  }
                                 } catch (err) {
                                   showToast(
                                     err instanceof Error ? err.message : 'Không thể cập nhật lịch.',
@@ -899,6 +1137,7 @@ export default function App() {
                                 try {
                                   const res = await api.deleteAutomation(auto.id);
                                   setHub(res.state);
+                                  await deleteAutomationFromFirestore(user.uid, auto.id);
                                   showToast(`Đã xóa "${auto.name}".`);
                                 } catch (err) {
                                   showToast(
@@ -935,32 +1174,36 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {hub.rooms.map((room) => {
-                      const roomDevices = hub.devices.filter((d) => d.roomId === room.id);
-                      return (
-                        <div
-                          key={room.id}
-                          className="overflow-hidden rounded-[20px] border border-slate-200/85 bg-white dark:border-white/10 dark:bg-[#12161D]"
-                        >
-                          <div className="relative h-32 w-full bg-slate-200 dark:bg-white/[0.04]">
-                            {room.imageUrl && (
-                              <img
-                                src={room.imageUrl}
-                                alt={room.name}
-                                referrerPolicy="no-referrer"
-                                className="h-full w-full object-cover"
-                              />
-                            )}
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
-                            <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between text-white">
-                              <div>
-                                <h3 className="font-display text-base font-bold">{room.name}</h3>
-                                <p className="text-xs text-white/80">
-                                  {room.floor} · {roomDevices.length} thiết bị
-                                </p>
-                              </div>
-                              {hub.rooms.length > 1 && (
+                  {hub.rooms.length === 0 ? (
+                    <div className="rounded-[20px] border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-white/15 dark:bg-[#12161D] dark:text-slate-400">
+                      Chưa có khu vực nào. Bấm <strong>Thêm khu vực</strong> để tự tạo phòng theo nhu cầu của bạn.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {hub.rooms.map((room) => {
+                        const roomDevices = hub.devices.filter((d) => d.roomId === room.id);
+                        return (
+                          <div
+                            key={room.id}
+                            className="overflow-hidden rounded-[20px] border border-slate-200/85 bg-white dark:border-white/10 dark:bg-[#12161D]"
+                          >
+                            <div className="relative h-32 w-full bg-slate-200 dark:bg-white/[0.04]">
+                              {room.imageUrl && (
+                                <img
+                                  src={room.imageUrl}
+                                  alt={room.name}
+                                  referrerPolicy="no-referrer"
+                                  className="h-full w-full object-cover"
+                                />
+                              )}
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                              <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between text-white">
+                                <div>
+                                  <h3 className="font-display text-base font-bold">{room.name}</h3>
+                                  <p className="text-xs text-white/80">
+                                    {room.floor} · {roomDevices.length} thiết bị
+                                  </p>
+                                </div>
                                 <button
                                   type="button"
                                   aria-label={`Xóa phòng ${room.name}`}
@@ -968,6 +1211,10 @@ export default function App() {
                                     try {
                                       const res = await api.deleteRoom(room.id);
                                       setHub(res.state);
+                                      const changedDevices = res.state.devices.filter((d) =>
+                                        hub.devices.some((prevD) => prevD.id === d.id && prevD.roomId === room.id && d.roomId !== room.id)
+                                      );
+                                      await deleteRoomFromFirestore(user.uid, room.id, changedDevices);
                                       if (selectedRoomId === room.id) setSelectedRoomId('all');
                                       showToast(`Đã xóa phòng ${room.name}.`);
                                     } catch (err) {
@@ -981,13 +1228,13 @@ export default function App() {
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </button>
-                              )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1018,6 +1265,9 @@ export default function App() {
           onSubmit={async (payload) => {
             const res = await api.addDevice(payload);
             setHub(res.state);
+            if (res.device) {
+              await upsertDeviceToFirestore(user.uid, res.device);
+            }
             showToast(`Đã thêm "${res.device.name}".`);
           }}
         />
@@ -1029,6 +1279,10 @@ export default function App() {
           onSubmit={async (payload) => {
             const res = await api.addRoom(payload);
             setHub(res.state);
+            const createdRoom = res.state.rooms[res.state.rooms.length - 1];
+            if (createdRoom) {
+              await upsertRoomToFirestore(user.uid, createdRoom, true);
+            }
             showToast(`Đã tạo phòng "${payload.name}".`);
           }}
         />
@@ -1041,6 +1295,10 @@ export default function App() {
           onSubmit={async (payload) => {
             const res = await api.addScene(payload);
             setHub(res.state);
+            const createdScene = res.state.scenes[res.state.scenes.length - 1];
+            if (createdScene) {
+              await upsertSceneToFirestore(user.uid, createdScene, true);
+            }
             showToast(`Đã tạo kịch bản "${payload.name}".`);
           }}
         />
@@ -1053,6 +1311,10 @@ export default function App() {
           onSubmit={async (payload) => {
             const res = await api.addAutomation(payload);
             setHub(res.state);
+            const createdAuto = res.state.automations[0];
+            if (createdAuto) {
+              await upsertAutomationToFirestore(user.uid, createdAuto, true);
+            }
             showToast(`Đã thêm lịch "${payload.name}".`);
           }}
         />

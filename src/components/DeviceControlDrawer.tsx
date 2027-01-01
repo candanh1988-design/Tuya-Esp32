@@ -216,15 +216,23 @@ export function DeviceControlDrawer({
             )}
           </div>
 
-          {/* Dual-channel quick toggles for 2-button switches */}
-          {device.dps.some((d) => d.code === 'switch_1') &&
-            device.dps.some((d) => d.code === 'switch_2') && (
+          {/* Multi-channel quick toggles for 2..4-button switches */}
+          {(() => {
+            const multiChannels = (['switch_1', 'switch_2', 'switch_3', 'switch_4'] as const)
+              .map((code, idx) => ({
+                code,
+                idx,
+                dp: device.dps.find((d) => d.code === code),
+              }))
+              .filter((item) => Boolean(item.dp));
+            if (multiChannels.length < 2) return null;
+            return (
               <div className="grid grid-cols-2 gap-3">
-                {[
-                  { code: 'switch_1', label: 'Nút 1', sub: device.source === 'local' ? 'GPIO0' : 'DP 1', tone: 'cyan' },
-                  { code: 'switch_2', label: 'Nút 2', sub: device.source === 'local' ? 'GPIO1' : 'DP 2', tone: 'amber' },
-                ].map((ch) => {
-                  const active = device.dps.find((d) => d.code === ch.code)?.value === true;
+                {multiChannels.map((ch) => {
+                  const active = ch.dp?.value === true;
+                  const tone = ch.idx % 2 === 0 ? 'cyan' : 'amber';
+                  const label = device.channelNames?.[ch.code]?.trim() || `Nút ${ch.idx + 1}`;
+                  const sub = device.source === 'local' ? `GPIO${ch.idx}` : `DP ${ch.idx + 1}`;
                   return (
                     <button
                       key={ch.code}
@@ -235,21 +243,22 @@ export function DeviceControlDrawer({
                       }
                       className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${
                         active
-                          ? ch.tone === 'cyan'
+                          ? tone === 'cyan'
                             ? 'border-[#0284C7]/45 bg-[#E0F4FD] text-[#0C4A6E] dark:border-[#38BDF8]/50 dark:bg-[#0B3B54] dark:text-[#E0F2FE]'
                             : 'border-[#D97706]/45 bg-[#FEF3D1] text-[#78350F] dark:border-[#FBBF24]/50 dark:bg-[#4A2E08] dark:text-[#FEF3C7]'
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'
                       }`}
                     >
-                      <p className="font-display text-sm font-bold">{ch.label}</p>
+                      <p className="font-display text-sm font-bold truncate">{label}</p>
                       <p className="mt-1 text-xs opacity-80">
-                        {active ? 'Đang bật' : 'Đã tắt'} · {ch.sub}
+                        {active ? 'Đang bật' : 'Đã tắt'} · {sub}
                       </p>
                     </button>
                   );
                 })}
               </div>
-            )}
+            );
+          })()}
 
           {/* Lighting controls */}
           {device.category === 'light' && (
@@ -547,6 +556,9 @@ export function DeviceControlDrawer({
                   onChange={(e) => setRoomInput(e.target.value)}
                   className="w-full rounded-lg border border-[#DCE1DF] bg-white px-3 py-2 text-sm text-[#171A1D] focus:border-[#0E6B6E] focus:outline-none dark:border-[#2C333C] dark:bg-[#1C2026] dark:text-[#EEF0F2]"
                 >
+                  {(rooms.length === 0 || !rooms.some((r) => r.id === roomInput)) && (
+                    <option value={roomInput || 'unassigned'}>Chưa phân phòng</option>
+                  )}
                   {rooms.map((room) => (
                     <option key={room.id} value={room.id}>
                       {room.name} ({room.floor})

@@ -25,9 +25,11 @@ interface TuyaConnectViewProps {
   connection: (TuyaConnectionStatus & { regions: TuyaRegionOption[] }) | null;
   lastSyncedAt?: string;
   recentCommands: CommandLogEntry[];
+  qrDevicesCount: number;
   syncing: boolean;
-  onSync: (mode?: 'auto' | 'openapi' | 'qr') => Promise<void>;
+  onSync: (mode?: 'auto' | 'openapi' | 'qr') => Promise<{ syncedCount: number; error?: string } | void>;
   onQrSessionChange: (qrSession: TuyaQrSessionStatus) => void;
+  onOpenHome: () => void;
   onOpenAddById: () => void;
   onResetDemo: () => Promise<void>;
 }
@@ -43,9 +45,11 @@ export function TuyaConnectView({
   connection,
   lastSyncedAt,
   recentCommands,
+  qrDevicesCount,
   syncing,
   onSync,
   onQrSessionChange,
+  onOpenHome,
   onOpenAddById,
   onResetDemo,
 }: TuyaConnectViewProps) {
@@ -56,6 +60,7 @@ export function TuyaConnectView({
   const [userCode, setUserCode] = useState('');
   const [qrLoading, setQrLoading] = useState(false);
   const [qrError, setQrError] = useState<string | null>(null);
+  const [qrSyncInfo, setQrSyncInfo] = useState<string | null>(null);
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
   const [qrSecondsLeft, setQrSecondsLeft] = useState<number>(0);
@@ -93,6 +98,7 @@ export function TuyaConnectView({
     e.preventDefault();
     stopPolling();
     setQrError(null);
+    setQrSyncInfo(null);
     const cleaned = userCode.trim();
     if (!cleaned) {
       setQrError('Vui lòng nhập User Code lấy từ app Smart Life hoặc Tuya Smart.');
@@ -128,6 +134,14 @@ export function TuyaConnectView({
             setQrImageUrl(null);
             setQrSecondsLeft(0);
             onQrSessionChange(poll.qrSession);
+            const syncRes = await onSync('qr');
+            if (syncRes?.error) {
+              setQrError(syncRes.error);
+            } else if (syncRes && syncRes.syncedCount > 0) {
+              setQrSyncInfo(`Đã tự động đồng bộ ${syncRes.syncedCount} thiết bị từ tài khoản Tuya.`);
+            } else if (syncRes && syncRes.syncedCount === 0) {
+              setQrError('Đã liên kết QR thành công nhưng tài khoản Tuya chưa có thiết bị nào.');
+            }
           } else if (poll.status === 'expired') {
             stopPolling();
             setQrToken(null);
@@ -155,6 +169,7 @@ export function TuyaConnectView({
       setQrToken(null);
       setQrImageUrl(null);
       setQrError(null);
+      setQrSyncInfo(null);
     } finally {
       setDisconnecting(false);
     }
@@ -196,7 +211,7 @@ export function TuyaConnectView({
               <div className="mt-5 space-y-4">
                 <div className="rounded-lg bg-[#F4F7F6] p-4 text-sm dark:bg-[#1E2429]">
                   <p className="font-semibold text-[#0E6B6E] dark:text-[#38B2AC]">
-                    Đã liên kết phiên QR Tuya
+                    Đã liên kết phiên QR Tuya · {qrDevicesCount} thiết bị đã đồng bộ
                   </p>
                   <p className="mt-1 text-xs text-[#4C5660] dark:text-[#A4B0BC]">
                     Tài khoản: <span className="font-medium text-[#171A1D] dark:text-[#EEF0F2]">{qrSession?.username}</span>
@@ -207,16 +222,47 @@ export function TuyaConnectView({
                   </p>
                 </div>
 
+                {qrSyncInfo && (
+                  <p className="text-xs font-medium text-[#0E6B6E] dark:text-[#38B2AC]">
+                    {qrSyncInfo}
+                  </p>
+                )}
+                {qrError && (
+                  <p className="text-xs font-medium text-[#B42318] dark:text-[#F97066]">
+                    {qrError}
+                  </p>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     disabled={syncing}
-                    onClick={() => onSync('qr')}
+                    onClick={async () => {
+                      setQrError(null);
+                      setQrSyncInfo(null);
+                      const syncRes = await onSync('qr');
+                      if (syncRes?.error) {
+                        setQrError(syncRes.error);
+                      } else if (syncRes && syncRes.syncedCount > 0) {
+                        setQrSyncInfo(`Đã đồng bộ ${syncRes.syncedCount} thiết bị từ tài khoản Tuya.`);
+                      } else if (syncRes && syncRes.syncedCount === 0) {
+                        setQrError('Kết nối thành công nhưng tài khoản Tuya không có thiết bị nào.');
+                      }
+                    }}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#0E6B6E] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0A5558] disabled:opacity-50 dark:bg-[#2CA5A8] dark:text-[#0E1315] whitespace-nowrap"
                   >
                     <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
                     {syncing ? 'Đang đồng bộ...' : 'Đồng bộ qua QR'}
                   </button>
+                  {qrDevicesCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onOpenHome}
+                      className="inline-flex items-center gap-2 rounded-lg border border-[#DCE1DF] bg-white px-4 py-2.5 text-sm font-medium text-[#171A1D] transition-colors hover:bg-[#F4F6F5] dark:border-[#2C333C] dark:bg-[#14171B] dark:text-[#EEF0F2] dark:hover:bg-[#22272F] whitespace-nowrap"
+                    >
+                      Mở bảng điều khiển
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={disconnecting}

@@ -67,9 +67,9 @@
 /* Nhấn giữ Touch 1 (GPIO3) hoặc BOOT (GPIO9) 5 giây để vào lại chế độ ghép nối */
 #define TOUCH_LONG_PRESS_RESET_MS   5000
 #define TOUCH_SHORT_PRESS_MAX_MS    1500
-/* Chống dội 80 ms + khóa đọc cảm ứng 120 ms sau khi LED/relay đổi trạng thái (tránh nhiễu chéo tâm vòng) */
+/* Chống dội 80 ms + khóa đọc cảm ứng 260 ms sau khi LED/relay đổi trạng thái (tránh nhiễu chéo & sụt áp cuộn relay) */
 #define TOUCH_DEBOUNCE_MS           80
-#define TOUCH_LED_BLANK_MS          120
+#define TOUCH_LED_BLANK_MS          260
 
 /* =========================================================================
  * 3. BẢO VỆ NGUỒN BUCK LNK306DG (~360 mA)

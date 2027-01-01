@@ -1,0 +1,353 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function workspaceExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key) {
+      return !(key in data) || (data[key] is int || data[key] is float);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'homeName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'homeName', 'lastSyncedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.homeName is string && data.homeName.size() >= 1 && data.homeName.size() <= 80
+        && isOptString(data, 'lastSyncedAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptString(data, 'displayName', 80)
+        && isOptString(data, 'photoURL', 512)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserRoom(data, userId, roomId) {
+      return data.keys().hasAll(['ownerId', 'id', 'name', 'floor', 'description', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'name', 'floor', 'description', 'imageUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && data.id == roomId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.floor is string && data.floor.size() >= 1 && data.floor.size() <= 32
+        && data.description is string && data.description.size() <= 160
+        && isOptString(data, 'imageUrl', 256)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeviceCategory(cat) {
+      return cat in ['light', 'switch', 'plug', 'climate', 'fan', 'curtain', 'sensor', 'camera', 'lock'];
+    }
+
+    function isValidDeviceSource(src) {
+      return src in ['local', 'tuya_cloud', 'tuya_qr'];
+    }
+
+    function isValidUserDevice(data, userId, deviceId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'name', 'roomId', 'category', 'productName',
+          'online', 'isOn', 'source', 'dps', 'updatedAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'roomId', 'category', 'tuyaCategory', 'productName',
+          'online', 'isOn', 'source', 'brightness', 'colorTempK', 'colorHex',
+          'targetTemp', 'currentTemp', 'humidity', 'climateMode', 'fanSpeed',
+          'position', 'locked', 'battery', 'powerWatts', 'dps', 'channelNames',
+          'updatedAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && data.id == deviceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 64
+        && isValidDeviceCategory(data.category)
+        && isOptString(data, 'tuyaCategory', 32)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 80
+        && data.online is bool
+        && data.isOn is bool
+        && isValidDeviceSource(data.source)
+        && isOptNumber(data, 'brightness')
+        && isOptNumber(data, 'colorTempK')
+        && isOptString(data, 'colorHex', 16)
+        && isOptNumber(data, 'targetTemp')
+        && isOptNumber(data, 'currentTemp')
+        && isOptNumber(data, 'humidity')
+        && (!('climateMode' in data) || data.climateMode in ['cool', 'dry', 'fan', 'auto'])
+        && isOptNumber(data, 'fanSpeed')
+        && isOptNumber(data, 'position')
+        && isOptBool(data, 'locked')
+        && isOptNumber(data, 'battery')
+        && isOptNumber(data, 'powerWatts')
+        && data.dps is list && data.dps.size() <= 32
+        && (data.dps.size() == 0 || data.dps[0] is map)
+        && (!('channelNames' in data) || (data.channelNames is map && data.channelNames.size() <= 16))
+        && data.updatedAt is string && data.updatedAt.size() <= 40
+        && data.serverCreatedAt is timestamp
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidUserScene(data, userId, sceneId) {
+      return data.keys().hasAll(['ownerId', 'id', 'name', 'description', 'icon', 'actions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'name', 'description', 'icon', 'actions', 'lastRunAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && data.id == sceneId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 160
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 24
+        && data.actions is list && data.actions.size() <= 20
+        && (data.actions.size() == 0 || data.actions[0] is map)
+        && isOptString(data, 'lastRunAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserAutomation(data, userId, automationId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'name', 'enabled', 'triggerType',
+          'conditionText', 'actionSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'enabled', 'triggerType',
+          'time', 'days', 'conditionText', 'actionSummary', 'sceneId',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && data.id == automationId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.enabled is bool
+        && data.triggerType in ['schedule', 'state']
+        && isOptString(data, 'time', 12)
+        && (!('days' in data) || (data.days is list && data.days.size() <= 7 && (data.days.size() == 0 || data.days[0] is string)))
+        && data.conditionText is string && data.conditionText.size() <= 120
+        && data.actionSummary is string && data.actionSummary.size() <= 120
+        && isOptString(data, 'sceneId', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserChannelLabel(data, userId) {
+      return data.keys().hasAll(['ownerId', 'channelKey', 'label', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'channelKey', 'label', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.channelKey is string && data.channelKey.size() >= 1 && data.channelKey.size() <= 128
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Per-User Isolated Collections
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['homeName', 'lastSyncedAt', 'updatedAt']);
+
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId) && docId == 'info' && workspaceExists(userId);
+        allow create: if isOwner(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && workspaceExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && workspaceExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+      }
+
+      match /rooms/{roomId} {
+        allow get: if isOwner(userId) && isValidId(roomId) && workspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(roomId)
+          && isValidUserRoom(incoming(), userId, roomId)
+          && workspaceExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(roomId)
+          && isValidUserRoom(incoming(), userId, roomId)
+          && workspaceExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'floor', 'description', 'imageUrl', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(roomId) && workspaceExists(userId);
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId) && workspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(deviceId)
+          && isValidUserDevice(incoming(), userId, deviceId)
+          && workspaceExists(userId)
+          && incoming().serverCreatedAt == request.time
+          && incoming().serverUpdatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(deviceId)
+          && isValidUserDevice(incoming(), userId, deviceId)
+          && workspaceExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().serverCreatedAt == existing().serverCreatedAt
+          && incoming().serverUpdatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'roomId', 'category', 'tuyaCategory', 'productName',
+            'online', 'isOn', 'source', 'brightness', 'colorTempK', 'colorHex',
+            'targetTemp', 'currentTemp', 'humidity', 'climateMode', 'fanSpeed',
+            'position', 'locked', 'battery', 'powerWatts', 'dps', 'channelNames',
+            'updatedAt', 'serverUpdatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(deviceId) && workspaceExists(userId);
+      }
+
+      match /scenes/{sceneId} {
+        allow get: if isOwner(userId) && isValidId(sceneId) && workspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(sceneId)
+          && isValidUserScene(incoming(), userId, sceneId)
+          && workspaceExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(sceneId)
+          && isValidUserScene(incoming(), userId, sceneId)
+          && workspaceExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastRunAt', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'icon', 'actions', 'lastRunAt', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(sceneId) && workspaceExists(userId);
+      }
+
+      match /automations/{automationId} {
+        allow get: if isOwner(userId) && isValidId(automationId) && workspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(automationId)
+          && isValidUserAutomation(incoming(), userId, automationId)
+          && workspaceExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(automationId)
+          && isValidUserAutomation(incoming(), userId, automationId)
+          && workspaceExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'enabled', 'triggerType', 'time', 'days',
+            'conditionText', 'actionSummary', 'sceneId', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(automationId) && workspaceExists(userId);
+      }
+
+      match /channelLabels/{labelId} {
+        allow get: if isOwner(userId) && isValidId(labelId) && workspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(labelId)
+          && isValidUserChannelLabel(incoming(), userId)
+          && workspaceExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(labelId)
+          && isValidUserChannelLabel(incoming(), userId)
+          && workspaceExists(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().channelKey == existing().channelKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(labelId) && workspaceExists(userId);
+      }
+    }
+  }
+}

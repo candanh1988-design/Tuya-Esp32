@@ -13,25 +13,45 @@ export interface SwitchChannelTileData {
 }
 
 /**
- * Extract 1 or 2 tactile button channels from any switch/plug/light device.
- * Any 2-channel board (switch_1 + switch_2) expands into exactly 2 big buttons.
+ * Extract 1 to 4 tactile button channels from any switch/plug/light device.
+ * Any multi-channel board (switch_1..switch_4) expands into independent buttons.
  */
 export function extractSwitchChannels(
   device: SmartDevice,
   isMtmn2ChHint = false
 ): SwitchChannelTileData[] {
+  const switchCodes = ['switch_1', 'switch_2', 'switch_3', 'switch_4'] as const;
+  const presentMultiDps = switchCodes
+    .map((code, idx) => ({
+      code,
+      idx,
+      dp: device.dps.find((d) => d.code === code),
+    }))
+    .filter((entry) => Boolean(entry.dp));
+
+  if (presentMultiDps.length >= 2) {
+    return presentMultiDps.map(({ code, idx, dp }) => ({
+      key: `${device.id}:${code}`,
+      device,
+      dpCode: code,
+      channelIndex: (idx % 2 === 0 ? 0 : 1) as 0 | 1,
+      gpioHint: device.source === 'local' ? `G${idx}` : `DP${idx + 1}`,
+      defaultLabel: device.channelNames?.[code]?.trim() || `Nút ${idx + 1}`,
+      isOn: dp?.value === true,
+    }));
+  }
+
   const dp1 = device.dps.find((d) => d.code === 'switch_1');
   const dp2 = device.dps.find((d) => d.code === 'switch_2');
-  const hasTwoChannels =
-    Boolean(dp1 && dp2) ||
-    (device.category === 'switch' &&
-      (isMtmn2ChHint ||
-        device.productName.toLowerCase().includes('2ch') ||
-        device.productName.toLowerCase().includes('2 nút') ||
-        device.name.toLowerCase().includes('2ch') ||
-        device.name.toLowerCase().includes('2 nút')));
+  const hasTwoChannelsHint =
+    device.category === 'switch' &&
+    (isMtmn2ChHint ||
+      device.productName.toLowerCase().includes('2ch') ||
+      device.productName.toLowerCase().includes('2 nút') ||
+      device.name.toLowerCase().includes('2ch') ||
+      device.name.toLowerCase().includes('2 nút'));
 
-  if (hasTwoChannels) {
+  if (hasTwoChannelsHint) {
     return [
       {
         key: `${device.id}:switch_1`,
@@ -39,7 +59,7 @@ export function extractSwitchChannels(
         dpCode: 'switch_1',
         channelIndex: 0,
         gpioHint: device.source === 'local' ? 'G0' : 'DP1',
-        defaultLabel: 'Nút 1',
+        defaultLabel: device.channelNames?.switch_1?.trim() || 'Nút 1',
         isOn: dp1 ? dp1.value === true : device.isOn,
       },
       {
@@ -48,7 +68,7 @@ export function extractSwitchChannels(
         dpCode: 'switch_2',
         channelIndex: 1,
         gpioHint: device.source === 'local' ? 'G1' : 'DP2',
-        defaultLabel: 'Nút 2',
+        defaultLabel: device.channelNames?.switch_2?.trim() || 'Nút 2',
         isOn: dp2 ? dp2.value === true : false,
       },
     ];
@@ -56,12 +76,20 @@ export function extractSwitchChannels(
 
   const singleDpCode =
     device.category === 'light'
-      ? 'switch_led'
-      : device.category === 'plug'
+      ? device.dps.find((d) => d.code === 'switch_led')
+        ? 'switch_led'
+        : device.dps.find((d) => d.code === 'switch')
+          ? 'switch'
+          : 'switch_led'
+      : device.dps.find((d) => d.code === 'switch_1')
         ? 'switch_1'
-        : device.dps.find((d) => d.code === 'switch_1')
-          ? 'switch_1'
-          : 'switch';
+        : device.dps.find((d) => d.code === 'switch')
+          ? 'switch'
+          : device.category === 'plug'
+            ? 'switch_1'
+            : 'switch';
+
+  const singleDp = device.dps.find((d) => d.code === singleDpCode);
 
   return [
     {
@@ -70,8 +98,8 @@ export function extractSwitchChannels(
       dpCode: singleDpCode,
       channelIndex: device.category === 'light' ? 1 : 0,
       gpioHint: device.category === 'light' && device.brightness ? `${device.brightness}%` : undefined,
-      defaultLabel: device.name,
-      isOn: device.isOn,
+      defaultLabel: device.channelNames?.[singleDpCode]?.trim() || device.name,
+      isOn: singleDp ? singleDp.value === true : device.isOn,
     },
   ];
 }

@@ -52,6 +52,8 @@ export interface SmartDevice {
   triggered?: boolean;
   /** Battery level % for sensors/locks */
   battery?: number;
+  /** Per-channel custom names synced from Tuya (e.g. switch_1, switch_2) */
+  channelNames?: Record<string, string>;
   /** Raw Tuya DP array */
   dps: TuyaDpItem[];
   updatedAt: string;

@@ -1,0 +1,406 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Root per-user smart home workspace configuration (non-PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "homeName": {
+          "type": "string",
+          "description": "Display name of the user's smart home.",
+          "maxLength": 80
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last Tuya cloud/QR sync.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of workspace creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "homeName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "UserRoom": {
+      "title": "UserRoom",
+      "description": "Smart home room owned by a specific user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "floor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "id", "name", "floor", "description", "createdAt", "updatedAt"]
+    },
+    "UserDevice": {
+      "title": "UserDevice",
+      "description": "Smart home device owned by a specific user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "roomId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "category": {
+          "type": "string",
+          "enum": ["light", "switch", "plug", "climate", "fan", "curtain", "sensor", "camera", "lock"]
+        },
+        "tuyaCategory": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "productName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "isOn": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["local", "tuya_cloud", "tuya_qr"]
+        },
+        "brightness": {
+          "type": "number"
+        },
+        "colorTempK": {
+          "type": "number"
+        },
+        "colorHex": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "targetTemp": {
+          "type": "number"
+        },
+        "currentTemp": {
+          "type": "number"
+        },
+        "humidity": {
+          "type": "number"
+        },
+        "climateMode": {
+          "type": "string",
+          "enum": ["cool", "dry", "fan", "auto"]
+        },
+        "fanSpeed": {
+          "type": "number"
+        },
+        "position": {
+          "type": "number"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "battery": {
+          "type": "number"
+        },
+        "powerWatts": {
+          "type": "number"
+        },
+        "dps": {
+          "type": "array",
+          "description": "Bounded list of Tuya data points (max 32)."
+        },
+        "channelNames": {
+          "type": "object",
+          "description": "Map of DP code to synced Tuya channel label."
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "serverCreatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "name",
+        "roomId",
+        "category",
+        "productName",
+        "online",
+        "isOn",
+        "source",
+        "dps",
+        "updatedAt",
+        "serverCreatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "UserScene": {
+      "title": "UserScene",
+      "description": "One-tap automation scene owned by a specific user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "actions": {
+          "type": "array",
+          "description": "Bounded list of scene actions (max 20)."
+        },
+        "lastRunAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "id", "name", "description", "icon", "actions", "createdAt", "updatedAt"]
+    },
+    "UserAutomation": {
+      "title": "UserAutomation",
+      "description": "Scheduled automation rule owned by a specific user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "triggerType": {
+          "type": "string",
+          "enum": ["schedule", "state"]
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "days": {
+          "type": "array",
+          "description": "Days of week (max 7)."
+        },
+        "conditionText": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "actionSummary": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "sceneId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "name",
+        "enabled",
+        "triggerType",
+        "conditionText",
+        "actionSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserChannelLabel": {
+      "title": "UserChannelLabel",
+      "description": "Custom tactile switch button label owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channelKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "channelKey", "label", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Per-user workspace root document."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII record for the authenticated user."
+    },
+    "/users/{userId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/UserRoom" },
+      "description": "User's private rooms."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/UserDevice" },
+      "description": "User's private smart home devices."
+    },
+    "/users/{userId}/scenes/{sceneId}": {
+      "schema": { "$ref": "#/entities/UserScene" },
+      "description": "User's private one-tap scenes."
+    },
+    "/users/{userId}/automations/{automationId}": {
+      "schema": { "$ref": "#/entities/UserAutomation" },
+      "description": "User's private automation rules."
+    },
+    "/users/{userId}/channelLabels/{labelId}": {
+      "schema": { "$ref": "#/entities/UserChannelLabel" },
+      "description": "User's private custom switch channel labels."
+    }
+  }
+}
